@@ -28,6 +28,10 @@
 //     suffit pas, deux mégaoctets bien choisis peuvent en faire écrire soixante mille ;
 //   - une connexion neuve par requête : aucune réutilisation d'un socket ouvert
 //     ailleurs sans ces gardes.
+// S'y ajoute la liste de l'UTILISATEUR (server/lib/webDoor.ts) : un hôte bloqué
+// est refusé avant toute connexion, à chaque redirection, et un nom qui résout
+// vers une adresse bloquée l'est au moment de la connexion. Chaque demande, servie
+// ou refusée, est notée dans le journal des accès.
 import dns from 'node:dns'
 import http from 'node:http'
 import https from 'node:https'
@@ -35,6 +39,8 @@ import net from 'node:net'
 import os from 'node:os'
 import zlib from 'node:zlib'
 import type { Transform } from 'node:stream'
+import { blocklistStamp, isAddressBlocked, isHostBlocked, logWebAccess, loggedTarget } from '../lib/webDoor'
+import type { WebAccessOutcome } from '../../shared/types'
 
 export const WEB_OPEN_TOOL_NAMES = ['web_open'] as const
 
@@ -245,6 +251,14 @@ class ForbiddenAddressError extends Error {
   }
 }
 
+/** Le nom résout vers une adresse de la liste bloquée de l'utilisateur. */
+class BlockedAddressError extends Error {
+  constructor(readonly host: string) {
+    super(`blocked address for ${host}`)
+    this.name = 'BlockedAddressError'
+  }
+}
+
 type LookupCallback = (err: NodeJS.ErrnoException | null, address: string | dns.LookupAddress[], family?: number) => void
 
 /**
@@ -263,6 +277,10 @@ function guardedLookup(isForbidden: (address: string) => boolean) {
         callback(new ForbiddenAddressError(hostname), options.all ? [] : '')
         return
       }
+      if (list.some((a) => isAddressBlocked(a.address))) {
+        callback(new BlockedAddressError(hostname), options.all ? [] : '')
+        return
+      }
       if (options.all) callback(null, list)
       else callback(null, list[0].address, list[0].family)
     })
@@ -274,10 +292,12 @@ function refusedUrl(
   url: URL,
   isForbidden: (address: string) => boolean,
   allowPort: (port: number) => boolean,
-): 'scheme' | 'long' | 'credentials' | 'private' | 'port' | null {
+): 'scheme' | 'long' | 'credentials' | 'blocked' | 'private' | 'port' | null {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'scheme'
   if (url.href.length > URL_MAX) return 'long'
   if (url.username || url.password) return 'credentials'
+  // La liste de l'utilisateur : le nom (et ses domaines parents), ou l'adresse écrite en chiffres.
+  if (isHostBlocked(url.hostname)) return 'blocked'
   // Hôte écrit en chiffres : aucune résolution n'aura lieu, c'est donc ici qu'il se juge.
   const host = url.hostname.replace(/^\[|\]$/g, '')
   if (net.isIP(host) !== 0 && isForbidden(host)) return 'private'
@@ -299,6 +319,8 @@ export interface WebOpenDeps {
   timeoutMs?: number
   maxBytes?: number
   now?: () => number
+  /** Qui demande (l'identifiant du personnage), pour le journal des accès. */
+  who?: string
 }
 
 interface Fetched {
@@ -309,7 +331,7 @@ interface Fetched {
 }
 
 type FetchFailure =
-  | { kind: 'scheme' | 'long' | 'credentials' | 'private' | 'port' | 'redirects' | 'timeout'; host: string }
+  | { kind: 'scheme' | 'long' | 'credentials' | 'blocked' | 'private' | 'port' | 'redirects' | 'timeout'; host: string }
   | { kind: 'http'; status: number; host: string }
   | { kind: 'type'; contentType: string; host: string }
   | { kind: 'network'; detail: string; host: string }
@@ -427,6 +449,7 @@ function requestOnce(
     )
     req.on('error', (e: NodeJS.ErrnoException) => {
       if (e instanceof ForbiddenAddressError) done({ failure: { kind: 'private', host } })
+      else if (e instanceof BlockedAddressError) done({ failure: { kind: 'blocked', host } })
       else if (e.name === 'AbortError' || e.name === 'TimeoutError' || signal.aborted) done({ failure: { kind: 'timeout', host } })
       else done({ failure: { kind: 'network', detail: e.code || e.message, host } })
     })
@@ -434,29 +457,35 @@ function requestOnce(
   })
 }
 
-/** La page, redirections suivies — chaque saut repasse par toutes les gardes. */
-async function fetchPage(raw: string, deps: WebOpenDeps): Promise<{ fetched: Fetched } | { failure: FetchFailure }> {
+/**
+ * La page, redirections suivies — chaque saut repasse par toutes les gardes.
+ * `hops` : les adresses vers lesquelles le site a redirigé, dans l'ordre (pour le
+ * journal : l'utilisateur voit où la demande est vraiment allée).
+ */
+async function fetchPage(raw: string, deps: WebOpenDeps): Promise<({ fetched: Fetched } | { failure: FetchFailure }) & { hops: string[] }> {
   const isForbidden = deps.isForbidden ?? ((address: string): boolean => isForbiddenAddress(address))
   const allowPort = deps.allowPort ?? ((): boolean => false)
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS)
+  const hops: string[] = []
   let url: URL
   try {
     url = new URL(raw)
   } catch {
-    return { failure: { kind: 'scheme', host: raw } }
+    return { failure: { kind: 'scheme', host: raw }, hops }
   }
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     const refused = refusedUrl(url, isForbidden, allowPort)
-    if (refused) return { failure: { kind: refused, host: url.hostname || raw } }
+    if (refused) return { failure: { kind: refused, host: url.hostname || raw }, hops }
     const out = await requestOnce(url, isForbidden, signal, deps.maxBytes ?? MAX_BYTES)
-    if (!('redirect' in out)) return out
+    if (!('redirect' in out)) return { ...out, hops }
     try {
       url = new URL(out.redirect, url)
     } catch {
-      return { failure: { kind: 'network', detail: 'invalid redirection', host: url.hostname } }
+      return { failure: { kind: 'network', detail: 'invalid redirection', host: url.hostname }, hops }
     }
+    hops.push(url.href)
   }
-  return { failure: { kind: 'redirects', host: url.hostname } }
+  return { failure: { kind: 'redirects', host: url.hostname }, hops }
 }
 
 // ── Décodage ───────────────────────────────────────────────────────────────
@@ -886,6 +915,8 @@ interface CachedPage {
   page: PageText
   truncated: boolean
   chars: number // ce que la page pèse en mémoire : son texte et ses liens
+  hops: string[] // les redirections suivies pour l'obtenir
+  stamp: string // la liste bloquée sous laquelle elle a été lue (webDoor.blocklistStamp)
 }
 
 function weightOf(page: PageText): number {
@@ -929,6 +960,8 @@ function failureText(failure: FetchFailure): string {
       return 'Not opened: only the standard Web ports can be opened (80 for http, 443 for https). Do not retry with this address.'
     case 'credentials':
       return 'Not opened: an address carrying a user name or password is refused.'
+    case 'blocked':
+      return `Not opened: ${failure.host} is blocked by the person who runs this app. Do not retry, and do not try to reach it another way.`
     case 'private':
       return `Not opened: ${failure.host} is a local or private network address. Only public Web pages can be opened. Do not retry.`
     case 'redirects':
@@ -968,18 +1001,37 @@ export async function executeWebOpenTool(args: Record<string, unknown>, deps: We
   const withLinks = args.links === true || args.links === 'true'
 
   const now = (deps.now ?? Date.now)()
+  const started = Date.now()
+  // Chaque demande, servie ou refusée, est notée (jamais de throw : cf. webDoor.ts).
+  const note = (outcome: WebAccessOutcome, detail?: string, count?: number): void =>
+    logWebAccess({ who: deps.who, kind: 'open', target: raw, outcome, detail, count, ms: Date.now() - started })
   let cached = cache.get(raw)
   if (cached && now - cached.at > CACHE_TTL_MS) cached = undefined
+  // Une page gardée en mémoire ne repasse pas par le réseau : dès que la liste
+  // bloquée change (un nom, une adresse, une plage…), elle est oubliée et la
+  // demande repasse par toutes les gardes, résolution du nom comprise.
+  if (cached && cached.stamp !== blocklistStamp()) {
+    cache.delete(raw)
+    cached = undefined
+  }
+  const fromMemory = cached !== undefined
   if (!cached) {
+    const stamp = blocklistStamp()
     const out = await fetchPage(raw, deps)
-    if ('failure' in out) return failureText(out.failure)
+    if ('failure' in out) {
+      note(outcomeOf(out.failure), withHops(detailOf(out.failure), out.hops))
+      return failureText(out.failure)
+    }
     const { fetched } = out
     const page = pageText(fetched.contentType, decodeBody(fetched.contentType, fetched.body), fetched.url)
-    cached = { at: now, url: fetched.url, page, truncated: fetched.truncated, chars: weightOf(page) }
+    cached = { at: now, url: fetched.url, page, truncated: fetched.truncated, chars: weightOf(page), hops: out.hops, stamp }
     remember(raw, cached)
   }
   const { page } = cached
-  if (page.text === '') return 'The page was opened but has no readable text (it may need JavaScript to display). Use another source.'
+  if (page.text === '') {
+    note('empty', withHops('no readable text', cached.hops))
+    return 'The page was opened but has no readable text (it may need JavaScript to display). Use another source.'
+  }
 
   const parts = splitParts(page.text)
   const served = Math.min(part, parts.length)
@@ -1005,5 +1057,40 @@ export async function executeWebOpenTool(args: Record<string, unknown>, deps: We
       if (here.length > LINKS_MAX) lines.push(`(${here.length - LINKS_MAX} more links not listed)`)
     }
   }
+  note('ok', withHops(`part ${served} of ${parts.length}${fromMemory ? ' · kept in memory' : ''}`, cached.hops), served)
   return lines.join('\n')
+}
+
+const HOP_SHOWN = 160
+
+/** Le détail noté, suivi des redirections (chaque adresse nettoyée AVANT d'être raccourcie). */
+function withHops(detail: string, hops: string[]): string {
+  if (hops.length === 0) return detail
+  const short = (u: string): string => {
+    const s = loggedTarget(u)
+    return s.length > HOP_SHOWN ? s.slice(0, HOP_SHOWN - 2) + ' …' : s
+  }
+  return `${detail} · redirected: ${hops.map(short).join(' → ')}`
+}
+
+/** Ce que le journal retient d'un échec : bloqué par la liste, refusé par une garde, ou échoué. */
+function outcomeOf(failure: FetchFailure): WebAccessOutcome {
+  if (failure.kind === 'blocked') return 'blocked'
+  if (failure.kind === 'scheme' || failure.kind === 'long' || failure.kind === 'credentials' || failure.kind === 'private' || failure.kind === 'port') {
+    return 'refused'
+  }
+  return 'failed'
+}
+
+function detailOf(failure: FetchFailure): string {
+  switch (failure.kind) {
+    case 'http':
+      return `HTTP ${failure.status} · ${failure.host}`
+    case 'type':
+      return `not a text page (${failure.contentType}) · ${failure.host}`
+    case 'network':
+      return `${failure.detail} · ${failure.host}`
+    default:
+      return `${failure.kind} · ${failure.host}`
+  }
 }

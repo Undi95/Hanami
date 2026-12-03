@@ -14,7 +14,7 @@ import {
   ensureDataDirs,
 } from './lib/storage'
 import { authMiddleware, loginRouter } from './lib/auth'
-import { httpError } from './lib/errors'
+import { apiErrorHandler, httpError, lastErrorHandler } from './lib/errors'
 import { gzipStatic } from './lib/gzipStatic'
 import { ErrorCodes } from '../shared/errorCodes'
 import { settingsRouter } from './api/settings'
@@ -33,6 +33,7 @@ import { startSpontaneous } from './lib/spontaneous'
 import { startAutonomous } from './lib/autonomous'
 import { startEnvironmentIndex } from './lib/envIndex'
 import { uiRouter } from './api/ui'
+import { webRouter } from './api/web'
 
 function firstLanIPv4(): string {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -50,6 +51,9 @@ async function main(): Promise<void> {
   // Elles ne survivent pas à un redémarrage.
   purgeStaging(defaultRoots(), 0)
   const app = express()
+  // En production, Express ne montre jamais sa pile (le dernier filet plus bas
+  // répond de toute façon avant lui) : ceinture et bretelles.
+  if (IS_PROD) app.set('env', 'production')
 
   // Garde CSRF : refus des requêtes mutantes cross-site. Les requêtes
   // same-origin du client et les outils sans header Origin (curl) passent.
@@ -93,18 +97,14 @@ async function main(): Promise<void> {
   app.use(ttsRouter)
   app.use(statsRouter)
   app.use(uiRouter)
+  app.use(webRouter)
   app.use(backupRouter)
 
   // Filet de l'API : TOUT ce qui reste sous /api répond en JSON codé, comme le
   // reste du contrat — Express renvoyait sa page HTML par défaut (« Cannot GET »,
   // « SyntaxError » de body-parser), que le client ne sait pas lire.
   app.use('/api', (req, res) => httpError(res, 404, ErrorCodes.apiNotFound, { path: req.path }))
-  app.use('/api', (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const type = (err as { type?: string } | null)?.type
-    if (type === 'entity.parse.failed') httpError(res, 400, ErrorCodes.badJson)
-    else if (type === 'entity.too.large') httpError(res, 413, ErrorCodes.bodyTooLarge)
-    else next(err)
-  })
+  app.use('/api', apiErrorHandler)
 
   // Statiques (non gardés).
   // Les gros binaires 3D passent d'abord par gzipStatic (compressés une fois,
@@ -169,6 +169,10 @@ async function main(): Promise<void> {
     })
     app.use(vite.middlewares)
   }
+
+  // Dernier filet, hors /api : jamais la page d'erreur d'Express (sa pile cite
+  // des chemins absolus, et le serveur peut être joignable depuis Internet).
+  app.use(lastErrorHandler)
 
   // Dev : écoute locale par défaut (l'outillage Vite comme /@fs/ ne doit pas
   // être exposé au LAN) ; HOST=0.0.0.0 pour l'ouvrir explicitement. Prod : LAN.

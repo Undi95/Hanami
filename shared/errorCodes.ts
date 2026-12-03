@@ -23,6 +23,8 @@ export const ErrorCodes = {
   apiNotFound: 'apiNotFound', // { path }
   badJson: 'badJson',
   bodyTooLarge: 'bodyTooLarge',
+  badRequest: 'badRequest', // { status }
+  internalError: 'internalError',
 
   // ── Personnages, chats, fichiers ─────────────────────────────────────────
   characterNotFound: 'characterNotFound', // { id }
@@ -49,6 +51,8 @@ export const ErrorCodes = {
   characterIdRequired: 'characterIdRequired',
   uiBodyExpected: 'uiBodyExpected',
   uiTooLarge: 'uiTooLarge', // { maxKo }
+  webBlocklistExpected: 'webBlocklistExpected',
+  webBlocklistTooLarge: 'webBlocklistTooLarge', // { maxKo }
   cardBodyRequired: 'cardBodyRequired',
   noReadableCard: 'noReadableCard',
   imageBodyRequired: 'imageBodyRequired',

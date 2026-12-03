@@ -37,6 +37,7 @@ import CreditsPanel from './CreditsPanel'
 import Dialog from './Dialog'
 import Toggle from './Toggle'
 import VoicePicker from './VoicePicker'
+import WebDoorPanel from './WebDoorPanel'
 
 interface Props {
   settings: Settings
@@ -1435,6 +1436,9 @@ export default function SettingsDialog({
             checked={form.webOpenEnabled}
             onChange={(v) => set('webOpenEnabled', v)}
           />
+          {/* La liste bloquée et le journal : toujours visibles, même porte fermée —
+              on doit pouvoir préparer la liste avant d'ouvrir, et relire après. */}
+          <WebDoorPanel />
 
           <h3 className="section-title">{t('sectionAccess')}</h3>
           <div className="field">

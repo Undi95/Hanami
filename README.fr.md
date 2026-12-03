@@ -195,6 +195,14 @@ avec un personnage, bien. Pas de macros, pas de 40 menus, pas de magie cachée.
   partie pour aller plus loin. Seules les pages publiques s'ouvrent : les adresses de ton réseau
   local, celles de ta machine et les ports autres que ceux du Web sont refusés, redirections
   comprises.
+- 🚪 **La porte vers Internet reste à toi** : sous ces deux réglages, une **liste d'hôtes
+  bloqués** (un fichier texte, `web/blocked-hosts.txt` dans le dossier de données, modifiable à la
+  main ou depuis les Réglages) — un nom bloque aussi ses sous-domaines, une adresse IP (ou une plage,
+  `198.51.100.0/24`) bloque ses adresses même atteintes par un nom ; un hôte bloqué n'est jamais atteint (ni en direct, ni par une
+  redirection, ni depuis une page déjà lue), un moteur bloqué n'est pas appelé, un résultat qui y
+  mène n'est pas montré. Et un **journal des accès** : chaque recherche et chaque page demandées
+  par un personnage, servies ou refusées, avec qui, quand et pourquoi — consultable et filtrable
+  depuis les Réglages. Utile surtout quand un personnage agit seul, pendant ses tours autonomes.
 - 🛠️ **Outils fichiers** optionnels pour le modèle (`list_files`, `read_file`, `write_file`,
   `edit_file`, et `delete_file` derrière un toggle dédié), sandboxés dans un dossier de ton choix.
   Chaque personnage y a **son propre sous-dossier** et ne voit que lui : c'est là qu'il range ses

@@ -287,6 +287,36 @@ export interface TurnLogEntry {
   since?: string // heure du premier tour fondu (ISO)
 }
 
+/**
+ * La porte vers Internet (server/lib/webDoor.ts) — une ligne du journal des accès :
+ * chaque recherche et chaque page demandées par le modèle, servies ou refusées.
+ * Jamais de clé ni d'identifiants : une adresse qui en porte est notée sans eux.
+ */
+export type WebAccessKind = 'search' | 'open'
+// ok = servi ; empty = aucun résultat ; blocked = hôte de la liste bloquée ;
+// refused = refusé par les gardes (adresse locale, port, schéma…) ; failed = échec réseau ou HTTP
+export type WebAccessOutcome = 'ok' | 'empty' | 'blocked' | 'refused' | 'failed'
+export interface WebAccessEntry {
+  ts: string // ISO
+  who?: string // identifiant du personnage qui a demandé
+  kind: WebAccessKind
+  target: string // la recherche, ou l'adresse demandée (plafonnée)
+  engine?: string // moteur de la recherche
+  outcome: WebAccessOutcome
+  detail?: string // raison du refus ou de l'échec, adresse finale, résultats masqués…
+  count?: number // résultats rendus (recherche) ou partie lue (page)
+  ms?: number // durée
+}
+
+/** La liste des hôtes bloqués telle que la montrent les Réglages. */
+export interface WebBlocklistView {
+  text: string // le fichier, tel quel
+  file: string // son chemin DANS le dossier de données (jamais un chemin absolu : le serveur peut être joint de l'extérieur)
+  entries: number // hôtes et adresses compris
+  invalid: { line: number; text: string }[] // lignes non comprises (les 50 premières)
+  unreadable: boolean // fichier illisible ou trop gros : TOUT est bloqué tant qu'il l'est
+}
+
 export interface ChatMeta {
   id: string
   title: string

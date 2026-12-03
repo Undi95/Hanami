@@ -675,11 +675,11 @@ async function executeTool(
   }
   if ((WEB_SEARCH_TOOL_NAMES as readonly string[]).includes(name)) {
     if (!settings.webSearchEnabled) throw new Error('web search is disabled in settings')
-    return executeWebSearchTool(settings, args)
+    return executeWebSearchTool(settings, args, characterId)
   }
   if ((WEB_OPEN_TOOL_NAMES as readonly string[]).includes(name)) {
     if (!settings.webOpenEnabled) throw new Error('web page reading is disabled in settings')
-    return executeWebOpenTool(args)
+    return executeWebOpenTool(args, { who: characterId })
   }
   throw new Error(`unknown tool: ${name}`)
 }
@@ -991,7 +991,7 @@ async function handleChat(req: Request, res: Response): Promise<void> {
     writeEvent(res, { type: 'tool_start', name: 'web_search', args: searchArgs })
     let result: string
     try {
-      result = await executeWebSearchTool(settings, { query })
+      result = await executeWebSearchTool(settings, { query }, characterId)
     } catch (e) {
       result = `Erreur : ${e instanceof Error ? e.message : String(e)}`
     }

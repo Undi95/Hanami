@@ -184,6 +184,14 @@ character, and doing it well. No macro language, no forty nested menus, no hidde
   Long pages come in parts, and it can ask for the links of a part to go further. Only public
   pages open: addresses on your local network, those of your machine, and ports other than the
   Web's are refused, redirects included.
+- 🚪 **You keep the door to the Internet**: under those two settings, a **blocked hosts list** (a
+  text file, `web/blocked-hosts.txt` in the data folder, editable by hand or from Settings) — a
+  name also blocks its subdomains, an IP address (or a range, `198.51.100.0/24`) blocks its addresses
+  even when reached through a name; a blocked host is never reached (not directly, not through a redirect, not from a page
+  already read), a blocked search engine is not called, and results leading there are not shown.
+  And an **access log**: every search and every page a character asked for, served or refused,
+  with who, when and why — readable and filterable from Settings. Most useful when a character
+  acts on its own, during its autonomous turns.
 - 🛠️ Optional **file tools** for the model (`list_files`, `read_file`, `write_file`,
   `edit_file`, and `delete_file` behind its own dedicated toggle), sandboxed to a folder you pick.
   Each character gets **their own subfolder** there and sees nothing else: that is where they keep

@@ -2,7 +2,15 @@
 // DuckDuckGo (endpoint HTML, sans clé, par défaut), SearXNG (settings.webSearchUrl) ou
 // Tavily (settings.tavilyApiKey). Aucune dépendance : fetch natif + un petit parseur
 // regex pour le HTML de DuckDuckGo (les deux autres répondent déjà en JSON).
-import type { Settings } from '../../shared/types'
+// La liste de l'utilisateur (server/lib/webDoor.ts) s'applique ici aussi : un
+// moteur dont l'hôte est bloqué (par son nom ou par l'adresse que ce nom résout)
+// n'est pas appelé, ses redirections sont suivies à la main et repassent par la
+// liste, et un résultat qui mène à un hôte bloqué n'est pas montré au modèle.
+// Chaque recherche est notée au journal, redirections comprises.
+import dns from 'node:dns'
+import net from 'node:net'
+import type { Settings, WebAccessOutcome } from '../../shared/types'
+import { currentBlocklist, isAddressBlocked, isHostBlocked, isUrlBlocked, logWebAccess, loggedTarget, scrubText } from '../lib/webDoor'
 
 export const WEB_SEARCH_TOOL_NAMES = ['web_search'] as const
 
@@ -113,15 +121,43 @@ function cleanText(s: string): string {
   return decodeEntities(stripTags(s)).replace(/\s+/g, ' ').trim()
 }
 
-/** Résout le lien de redirection DuckDuckGo (//duckduckgo.com/l/?uddg=<url réelle>&…) vers l'URL réelle. */
+/**
+ * Résout le lien de redirection DuckDuckGo (//duckduckgo.com/l/?uddg=<url réelle>&…)
+ * vers l'URL réelle. searchParams la décode déjà une fois : la décoder une seconde
+ * fois changerait l'adresse (un « %2520 » deviendrait une espace).
+ */
 function resolveDdgUrl(href: string): string {
   try {
     const url = new URL(href.startsWith('//') ? 'https:' + href : href)
-    const uddg = url.searchParams.get('uddg')
-    return uddg ? decodeURIComponent(uddg) : url.toString()
+    return url.searchParams.get('uddg') || url.toString()
   } catch {
     return href
   }
+}
+
+/**
+ * L'adresse d'un résultat sous sa forme complète (https://…), ou '' si ce n'est
+ * pas une page Web lisible : un résultat n'est jugé par la liste que sous la forme
+ * même qui sera montrée au modèle (« //hôte/… » ou « hôte/… » ne passent plus à côté).
+ */
+export function normalizeResultUrl(raw: string): string {
+  const s = raw.trim()
+  if (s === '') return ''
+  const candidate = s.startsWith('//') ? 'https:' + s : /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : 'https://' + s
+  try {
+    const u = new URL(candidate)
+    return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : ''
+  } catch {
+    return ''
+  }
+}
+
+// Titres et extraits viennent de pages tierces : une seule ligne chacun, sans
+// caractère invisible — un titre ne doit pas pouvoir imiter un autre résultat.
+const INVISIBLE_OR_SPACE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu
+
+function oneLine(s: string): string {
+  return s.replace(INVISIBLE_OR_SPACE, ' ').trim()
 }
 
 // Titres et extraits sont émis dans le même ordre par DuckDuckGo : on les
@@ -148,9 +184,67 @@ function parseDdgHtml(html: string): SearchResult[] {
   return out
 }
 
-async function fetchDdg(query: string, count: number, signal: AbortSignal): Promise<SearchResult[]> {
-  const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`
-  const res = await fetch(url, {
+// ── Appeler un moteur ──────────────────────────────────────────────────────
+
+/** Le moteur (ou l'une de ses redirections) est sur la liste bloquée. */
+class EngineBlockedError extends Error {
+  constructor(readonly host: string) {
+    super(`search engine ${host} is blocked`)
+    this.name = 'EngineBlockedError'
+  }
+}
+
+const ENGINE_MAX_REDIRECTS = 5
+
+type EngineFetch = (url: string, init: RequestInit) => Promise<Response>
+
+/**
+ * Un hôte de moteur passe-t-il la liste ? Par son nom, puis — si la liste contient
+ * des adresses ou des plages — par les adresses que ce nom résout. (La connexion
+ * refait sa propre résolution : un nom dont la réponse change entre les deux
+ * pourrait passer ; les moteurs sont choisis par l'utilisateur, pas par le modèle.)
+ */
+async function assertEngineAllowed(url: URL): Promise<void> {
+  const host = url.hostname
+  if (isHostBlocked(host)) throw new EngineBlockedError(host)
+  const list = currentBlocklist()
+  if (list.addresses.size === 0 && list.ranges.length === 0) return
+  const bare = host.replace(/^\[|\]$/g, '')
+  if (net.isIP(bare) !== 0) return // une adresse écrite en chiffres : déjà jugée par isHostBlocked
+  let addresses: dns.LookupAddress[]
+  try {
+    addresses = await dns.promises.lookup(bare, { all: true })
+  } catch {
+    return // nom introuvable : la requête échouera d'elle-même
+  }
+  if (addresses.some((a) => isAddressBlocked(a.address, list))) throw new EngineBlockedError(host)
+}
+
+/** fetch d'un moteur, redirections suivies À LA MAIN : chaque saut repasse par la liste, et s'ajoute à `hops`. */
+async function engineFetch(url: string, init: RequestInit, hops: string[]): Promise<Response> {
+  let current = new URL(url)
+  let request = init
+  for (let hop = 0; hop <= ENGINE_MAX_REDIRECTS; hop++) {
+    await assertEngineAllowed(current)
+    const res = await fetch(current, { ...request, redirect: 'manual' })
+    const location = res.headers.get('location')
+    if (![301, 302, 303, 307, 308].includes(res.status) || !location) return res
+    await res.body?.cancel().catch(() => undefined)
+    current = new URL(location, current)
+    if (current.protocol !== 'http:' && current.protocol !== 'https:') throw new Error('invalid redirection')
+    hops.push(current.href)
+    // 303, et 301/302 après un POST (comme les navigateurs) : la suite se fait en GET, sans corps.
+    const method = (request.method ?? 'GET').toUpperCase()
+    if (res.status === 303 || ((res.status === 301 || res.status === 302) && method === 'POST')) {
+      request = { ...request, method: 'GET', body: undefined }
+    }
+  }
+  throw new Error('too many redirections')
+}
+
+async function fetchDdg(query: string, count: number, signal: AbortSignal, get: EngineFetch): Promise<SearchResult[]> {
+  const url = `https://${DDG_HOST}/html/?q=${encodeURIComponent(query)}`
+  const res = await get(url, {
     signal,
     headers: { 'User-Agent': USER_AGENT, 'Accept-Language': 'en-US,en;q=0.9,fr;q=0.8' },
   })
@@ -164,9 +258,9 @@ interface SearxngResult {
   content?: unknown
 }
 
-async function fetchSearxng(baseUrl: string, query: string, count: number, signal: AbortSignal): Promise<SearchResult[]> {
+async function fetchSearxng(baseUrl: string, query: string, count: number, signal: AbortSignal, get: EngineFetch): Promise<SearchResult[]> {
   const url = `${baseUrl.replace(/\/+$/, '')}/search?q=${encodeURIComponent(query)}&format=json`
-  const res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
+  const res = await get(url, { signal, headers: { Accept: 'application/json' } })
   if (!res.ok) throw new Error(`SearXNG search failed: HTTP ${res.status}`)
   const data = (await res.json()) as { results?: SearxngResult[] }
   const results = Array.isArray(data.results) ? data.results : []
@@ -183,8 +277,8 @@ interface TavilyResult {
   content?: unknown
 }
 
-async function fetchTavily(apiKey: string, query: string, count: number, signal: AbortSignal): Promise<SearchResult[]> {
-  const res = await fetch('https://api.tavily.com/search', {
+async function fetchTavily(apiKey: string, query: string, count: number, signal: AbortSignal, get: EngineFetch): Promise<SearchResult[]> {
+  const res = await get(`https://${TAVILY_HOST}/search`, {
     method: 'POST',
     signal,
     headers: { 'Content-Type': 'application/json' },
@@ -206,39 +300,123 @@ async function fetchTavily(apiKey: string, query: string, count: number, signal:
 // maxTokens dessus au lieu de répondre.
 const NO_RESULTS_GUARD = 'Answer from your own knowledge, or briefly tell the user the search failed. Do not retry.'
 
-/** Exécute web_search ; renvoie toujours un texte pour le modèle (jamais de throw ni de crash sur un échec réseau). */
-export async function executeWebSearchTool(settings: Settings, args: Record<string, unknown>): Promise<string> {
+const DDG_HOST = 'html.duckduckgo.com'
+const TAVILY_HOST = 'api.tavily.com'
+
+function hostOfUrl(url: string): string {
+  try {
+    return new URL(url).hostname
+  } catch {
+    return ''
+  }
+}
+
+function blockedEngineText(host: string): string {
+  return `Web search is not available: the search engine (${host}) is blocked by the person who runs this app. ${NO_RESULTS_GUARD}`
+}
+
+/**
+ * Exécute web_search ; renvoie toujours un texte pour le modèle (jamais de throw ni de crash sur un échec réseau).
+ * `who` : l'identifiant du personnage qui cherche, pour le journal des accès.
+ */
+export async function executeWebSearchTool(settings: Settings, args: Record<string, unknown>, who?: string): Promise<string> {
   const query = typeof args.query === 'string' ? args.query.trim() : ''
   if (!query) throw new Error('query is required')
   const rawCount = Number(args.count)
   const count = Number.isFinite(rawCount) && rawCount > 0 ? Math.min(Math.floor(rawCount), MAX_COUNT) : DEFAULT_COUNT
+  const started = Date.now()
+  let engine = settings.webSearchEngine === 'tavily' ? 'tavily' : settings.webSearchEngine === 'searxng' ? 'searxng' : 'duckduckgo'
+  // Les redirections suivies, pour le journal (adresses nettoyées puis raccourcies).
+  const hops: string[] = []
+  const get: EngineFetch = (url, init) => engineFetch(url, init, hops)
+  const withHops = (detail?: string): string | undefined => {
+    if (hops.length === 0) return detail
+    const short = (u: string): string => {
+      const s = loggedTarget(u)
+      return s.length > 160 ? s.slice(0, 158) + ' …' : s
+    }
+    return `${detail ? detail + ' · ' : ''}redirected: ${hops.map(short).join(' → ')}`
+  }
+  const note = (outcome: WebAccessOutcome, detail?: string, n?: number): void =>
+    logWebAccess({ who, kind: 'search', target: query, engine, outcome, detail: withHops(detail), count: n, ms: Date.now() - started })
+  const blocked = (host: string): boolean => host !== '' && isHostBlocked(host)
+  // Un message d'erreur peut citer l'adresse du moteur, identifiants compris : nettoyé avant d'être montré ou noté.
+  const reasonOf = (e: unknown): string =>
+    scrubText(e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : e instanceof Error ? e.message : String(e))
 
   let results: SearchResult[]
   try {
     if (settings.webSearchEngine === 'tavily') {
       const apiKey = settings.tavilyApiKey.trim()
-      if (!apiKey) return `Tavily API key is not configured. ${NO_RESULTS_GUARD}`
-      results = await fetchTavily(apiKey, query, count, AbortSignal.timeout(TIMEOUT_MS))
+      if (!apiKey) {
+        note('failed', 'Tavily API key is not configured')
+        return `Tavily API key is not configured. ${NO_RESULTS_GUARD}`
+      }
+      if (blocked(TAVILY_HOST)) {
+        note('blocked', `search engine ${TAVILY_HOST} is blocked`)
+        return blockedEngineText(TAVILY_HOST)
+      }
+      results = await fetchTavily(apiKey, query, count, AbortSignal.timeout(TIMEOUT_MS), get)
     } else if (settings.webSearchEngine === 'searxng') {
       const searxngUrl = settings.webSearchUrl.trim()
-      if (!searxngUrl) return `SearXNG URL is not configured. ${NO_RESULTS_GUARD}`
+      if (!searxngUrl) {
+        note('failed', 'SearXNG URL is not configured')
+        return `SearXNG URL is not configured. ${NO_RESULTS_GUARD}`
+      }
+      const searxngHost = hostOfUrl(searxngUrl)
+      if (blocked(searxngHost)) {
+        note('blocked', `search engine ${searxngHost} is blocked`)
+        return blockedEngineText(searxngHost)
+      }
       try {
-        results = await fetchSearxng(searxngUrl, query, count, AbortSignal.timeout(TIMEOUT_MS))
+        results = await fetchSearxng(searxngUrl, query, count, AbortSignal.timeout(TIMEOUT_MS), get)
       } catch (e) {
+        // Bloqué par la liste (son adresse, une redirection) : c'est un refus, pas une panne — pas de secours.
+        if (e instanceof EngineBlockedError) throw e
         // SearXNG injoignable (Docker arrêté, réseau, timeout, statut ou JSON invalide) :
         // on retombe sur DuckDuckGo pour cette requête plutôt que d'échouer — Tavily n'a
         // pas ce filet, c'est un choix explicite de l'utilisateur donc on le respecte tel quel.
-        const reason = e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : e instanceof Error ? e.message : String(e)
+        const reason = reasonOf(e)
         console.warn(`[web_search] SearXNG unreachable (${reason}), falling back to DuckDuckGo`)
-        results = await fetchDdg(query, count, AbortSignal.timeout(TIMEOUT_MS))
+        // Le secours aussi passe par la liste : DuckDuckGo bloqué, pas de secours.
+        if (blocked(DDG_HOST)) {
+          note('blocked', `SearXNG unreachable (${reason}); fallback ${DDG_HOST} is blocked`)
+          return blockedEngineText(DDG_HOST)
+        }
+        engine = 'duckduckgo (fallback)'
+        results = await fetchDdg(query, count, AbortSignal.timeout(TIMEOUT_MS), get)
       }
     } else {
-      results = await fetchDdg(query, count, AbortSignal.timeout(TIMEOUT_MS))
+      if (blocked(DDG_HOST)) {
+        note('blocked', `search engine ${DDG_HOST} is blocked`)
+        return blockedEngineText(DDG_HOST)
+      }
+      results = await fetchDdg(query, count, AbortSignal.timeout(TIMEOUT_MS), get)
     }
   } catch (e) {
-    const reason = e instanceof Error && e.name === 'TimeoutError' ? 'timed out' : e instanceof Error ? e.message : String(e)
+    if (e instanceof EngineBlockedError) {
+      note('blocked', `search engine ${e.host} is blocked`)
+      return blockedEngineText(e.host)
+    }
+    const reason = reasonOf(e)
+    note('failed', reason)
     return `Web search failed (${reason}). ${NO_RESULTS_GUARD}`
   }
-  if (results.length === 0) return `No web results found for "${query}". ${NO_RESULTS_GUARD}`
-  return results.map((r, i) => `${i + 1}. ${r.title}\n${r.url}\n${r.snippet}`).join('\n\n')
+  // Chaque résultat sous la forme même qui sera montrée : adresse complète, titre et
+  // extrait sur une ligne. Ce qui n'est pas une page Web est écarté.
+  const normalized = results
+    .map((r) => ({ title: oneLine(r.title), url: normalizeResultUrl(r.url), snippet: oneLine(r.snippet) }))
+    .filter((r) => r.url !== '')
+  // Un résultat qui mène à un hôte bloqué n'est pas montré : le modèle ne saurait
+  // qu'en faire (web_open le refuserait), et la liste dit « jamais ce site ».
+  const shown = normalized.filter((r) => !isUrlBlocked(r.url))
+  const hidden = normalized.length - shown.length
+  const hiddenNote = hidden > 0 ? `${hidden} result${hidden > 1 ? 's' : ''} hidden: blocked by the person who runs this app` : ''
+  if (shown.length === 0) {
+    note('empty', hiddenNote || undefined, 0)
+    return `No web results found for "${query}".${hidden > 0 ? ` (${hiddenNote}.)` : ''} ${NO_RESULTS_GUARD}`
+  }
+  note('ok', hiddenNote || undefined, shown.length)
+  const text = shown.map((r, i) => `${i + 1}. ${r.title}\n${r.url}\n${r.snippet}`).join('\n\n')
+  return hidden > 0 ? `${text}\n\n(${hiddenNote}.)` : text
 }

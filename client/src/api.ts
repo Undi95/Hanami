@@ -17,6 +17,8 @@ import type {
   TurnLogEntry,
   UiPrefs,
   UiPrefsPatch,
+  WebAccessEntry,
+  WebBlocklistView,
 } from '../../shared/types'
 import type { EnvironmentCredit } from '../../shared/credits'
 import { serverErrorText, translate as t } from './i18n'
@@ -208,6 +210,25 @@ export function putUiPrefsOnExit(patch: UiPrefsPatch): void {
   } catch {
     /* fetch déjà indisponible : la préférence est perdue, jamais bloquant */
   }
+}
+
+// ── La porte vers Internet ─────────────────────────────────────────────────
+// La liste des hôtes bloqués et le journal des accès (server/lib/webDoor.ts).
+
+export function getWebBlocklist(): Promise<WebBlocklistView> {
+  return req('GET', '/api/web/blocklist')
+}
+
+export function putWebBlocklist(text: string): Promise<WebBlocklistView> {
+  return req('PUT', '/api/web/blocklist', { text })
+}
+
+export function getWebLog(limit: number, problems: boolean): Promise<{ entries: WebAccessEntry[]; total: number }> {
+  return req('GET', `/api/web/log?limit=${encodeURIComponent(String(limit))}${problems ? '&problems=1' : ''}`)
+}
+
+export function clearWebLog(): Promise<{ ok: true }> {
+  return req('DELETE', '/api/web/log')
 }
 
 // ── Personnages ────────────────────────────────────────────────────────────
