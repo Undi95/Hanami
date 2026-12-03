@@ -17,6 +17,7 @@
     "test:web-door": "tsx scripts/test-web-door.ts",
     "test:file-tools": "tsx scripts/test-file-tools.ts",
     "test:impersonate": "tsx scripts/test-impersonate.ts",
+    "test:backend": "tsx scripts/test-backend-compat.ts",
     "env:scene": "tsx scripts/env-scene.ts"
   },
   "dependencies": {

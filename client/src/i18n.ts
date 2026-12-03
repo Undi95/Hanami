@@ -357,7 +357,7 @@ const FR = {
   visionModeOn: 'Activé',
   visionModeOff: 'Désactivé',
   visionModeSub:
-    'Auto : détection auprès du backend (Ollama). Activé : forcer. Désactivé : jamais. Le trombone de la saisie n’apparaît que si le modèle sait lire une image.',
+    'Auto : détection auprès du backend (Ollama, ou llama.cpp lancé avec le --mmproj du modèle). Activé : forcer. Désactivé : jamais. Le trombone de la saisie n’apparaît que si le modèle sait lire une image.',
   sectionGeneration: 'Génération',
   modelMode: 'Mode du modèle',
   modelModeFull: 'Complet',
@@ -368,7 +368,7 @@ const FR = {
   maxTokens: 'Tokens max (réponse)',
   thinkingLevel: 'Raisonnement (niveau)',
   thinkingLevelSub:
-    'Plafonne le raisonnement (« thinking ») des modèles qui réfléchissent, comme Qwen3 (via Ollama). Envoyé en reasoning_effort. Auto : aucun paramètre n’est envoyé, le modèle décide — « Aucun » désactive le raisonnement. Un backend qui ne connaît pas ce paramètre l’ignore.',
+    'Règle le raisonnement (« thinking ») des modèles qui réfléchissent, comme Qwen3. Envoyé en reasoning_effort. Auto : aucun paramètre n’est envoyé, le modèle décide — « Aucun » désactive le raisonnement. Les niveaux acceptés dépendent du backend et du modèle : avec llama.cpp, le gabarit de Qwen3.8 refuse « Maximal » (« Élevé » est son plus haut) ; un niveau refusé est signalé au premier message.',
   thinkingLevelAuto: 'Auto',
   thinkingLevelLow: 'Faible',
   thinkingLevelMedium: 'Moyen',
@@ -770,6 +770,8 @@ const FR = {
   imageNotDataUrl: 'Image invalide (data URL attendue)',
   imageTooLarge: 'Image trop volumineuse (maximum {maxMo} Mo)',
   llmHttpError: 'Erreur du backend LLM (HTTP {status}) : {detail}',
+  llmReasoningLevelRejected:
+    'Le backend refuse le niveau de raisonnement « {level} » ({detail}). Choisissez un autre niveau dans les Réglages, ou « Auto ».',
   llmNoBody: 'Le backend LLM n’a renvoyé aucun corps de réponse',
   llmNoSseChunk: 'Réponse du backend LLM illisible (aucun chunk SSE exploitable)',
   llmUnreachable: 'Backend LLM injoignable : {detail}',
@@ -1150,7 +1152,7 @@ const EN: Record<Key, string> = {
   visionModeOn: 'On',
   visionModeOff: 'Off',
   visionModeSub:
-    'Auto: detected from the backend (Ollama). On: force it. Off: never. The paperclip in the composer only shows up when the model can read an image.',
+    'Auto: detected from the backend (Ollama, or llama.cpp started with the model’s --mmproj). On: force it. Off: never. The paperclip in the composer only shows up when the model can read an image.',
   sectionGeneration: 'Generation',
   modelMode: 'Model mode',
   modelModeFull: 'Full',
@@ -1161,7 +1163,7 @@ const EN: Record<Key, string> = {
   maxTokens: 'Max tokens (reply)',
   thinkingLevel: 'Reasoning (level)',
   thinkingLevelSub:
-    'Caps the reasoning (“thinking”) of models that think, like Qwen3 (via Ollama). Sent as reasoning_effort. Auto: no parameter is sent, the model decides — “None” turns reasoning off. A backend that does not know this parameter ignores it.',
+    'Sets the reasoning (“thinking”) of models that think, like Qwen3. Sent as reasoning_effort. Auto: no parameter is sent, the model decides — “None” turns reasoning off. Accepted levels depend on the backend and the model: with llama.cpp, the Qwen3.8 template refuses “Max” (“High” is its top level); a refused level is reported on the first message.',
   thinkingLevelAuto: 'Auto',
   thinkingLevelLow: 'Low',
   thinkingLevelMedium: 'Medium',
@@ -1541,6 +1543,8 @@ const EN: Record<Key, string> = {
   imageNotDataUrl: 'Invalid image (data URL expected)',
   imageTooLarge: 'Image too large (maximum {maxMo} MB)',
   llmHttpError: 'LLM backend error (HTTP {status}): {detail}',
+  llmReasoningLevelRejected:
+    'The backend refuses the reasoning level “{level}” ({detail}). Pick another level in Settings, or “Auto”.',
   llmNoBody: 'The LLM backend returned no response body',
   llmNoSseChunk: 'Unreadable LLM backend response (no usable SSE chunk)',
   llmUnreachable: 'LLM backend unreachable: {detail}',
@@ -1715,6 +1719,7 @@ export const SERVER_ERROR_I18N: Record<ErrorCode, Key> = {
   imageNotDataUrl: 'imageNotDataUrl',
   imageTooLarge: 'imageTooLarge',
   llmHttpError: 'llmHttpError',
+  llmReasoningLevelRejected: 'llmReasoningLevelRejected',
   llmNoBody: 'llmNoBody',
   llmNoSseChunk: 'llmNoSseChunk',
   llmUnreachable: 'llmUnreachable',

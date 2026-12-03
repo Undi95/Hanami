@@ -125,10 +125,12 @@ settingsRouter.post('/api/settings/models', async (req, res) => {
 // ── Vision ─────────────────────────────────────────────────────────────────
 // Le client ne montre le trombone du composer que si le modèle SAIT lire une
 // image. En mode 'auto' la question est posée au backend : Ollama expose les
-// capacités du modèle sur POST /api/show (hors /v1, c'est son API native). Tout
-// autre backend ne répondra pas → false, donc aucun pixel n'est jamais envoyé
-// à un modèle qui ne les comprend pas. Rien n'est mis en cache : l'appel est
-// rare (démarrage + enregistrement des réglages).
+// capacités du modèle sur POST /api/show (hors /v1, c'est son API native) ;
+// llama.cpp (llama-server) annonce les modalités du modèle chargé sur GET /props
+// (`modalities.vision`, vrai quand il a été lancé avec le --mmproj du modèle).
+// Tout autre backend ne répondra pas → false, donc aucun pixel n'est jamais
+// envoyé à un modèle qui ne les comprend pas. Rien n'est mis en cache : l'appel
+// est rare (démarrage + enregistrement des réglages).
 
 const VISION_PROBE_TIMEOUT_MS = 4000
 
@@ -141,30 +143,39 @@ function backendOrigin(backendUrl: string): string | null {
   }
 }
 
+/** La réponse JSON d'un backend, ou null (injoignable, statut d'erreur, pas un objet JSON). */
+async function askJson(url: string, init: RequestInit): Promise<Record<string, unknown> | null> {
+  try {
+    const r = await fetch(url, init)
+    if (!r.ok) return null
+    const json: unknown = await r.json()
+    return json !== null && typeof json === 'object' && !Array.isArray(json) ? (json as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
 /** Le modèle configuré annonce-t-il la capacité « vision » ? Toute erreur = non. */
-async function probeVision(settings: Settings): Promise<boolean> {
+export async function probeVision(settings: Settings): Promise<boolean> {
   const origin = backendOrigin(settings.backendUrl)
-  if (!origin || !settings.model.trim()) return false
+  if (!origin) return false
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), VISION_PROBE_TIMEOUT_MS)
   try {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
     if (settings.apiKey) headers.Authorization = `Bearer ${settings.apiKey}`
-    const r = await fetch(`${origin}/api/show`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ model: settings.model.trim() }),
-      signal: ctrl.signal,
-    })
-    if (!r.ok) return false
-    const json = (await r.json()) as { capabilities?: unknown }
-    return (
-      Array.isArray(json.capabilities) &&
-      json.capabilities.some((c) => typeof c === 'string' && c.toLowerCase() === 'vision')
-    )
-  } catch {
-    // Backend non-Ollama, injoignable, ou modèle inconnu : pas d'images.
-    return false
+    // Ollama : les capacités du modèle nommé.
+    const model = settings.model.trim()
+    if (model) {
+      const shown = await askJson(`${origin}/api/show`, { method: 'POST', headers, body: JSON.stringify({ model }), signal: ctrl.signal })
+      if (shown && Array.isArray(shown.capabilities)) {
+        return shown.capabilities.some((c) => typeof c === 'string' && c.toLowerCase() === 'vision')
+      }
+    }
+    // llama.cpp : les modalités du modèle chargé (un seul par serveur, quel que soit le nom demandé).
+    const props = await askJson(`${origin}/props`, { headers, signal: ctrl.signal })
+    const modalities = props?.modalities
+    return modalities !== null && typeof modalities === 'object' && (modalities as { vision?: unknown }).vision === true
   } finally {
     clearTimeout(timer)
   }

@@ -98,7 +98,7 @@ avec un personnage, bien. Pas de macros, pas de 40 menus, pas de magie cachée.
   correspondances, précédente/suivante, Échap pour fermer.
 - 🕰️ **Notion du temps** (option) : la date, l'heure et le temps écoulé depuis ton dernier message,
   injectés comme des faits bruts — visibles dans l'inspecteur comme tout le reste.
-- 🖼️ **Images** pour les modèles à vision : détection auprès du backend (Ollama), ou forcée, ou
+- 🖼️ **Images** pour les modèles à vision : détection auprès du backend (Ollama, ou llama.cpp lancé avec le `--mmproj` du modèle), ou forcée, ou
   désactivée. Le trombone n'existe que si le modèle sait vraiment lire une image ; les images sont
   redimensionnées dans le navigateur avant de le quitter, affichées en vignettes, et s'ouvrent en
   plein écran au clic.

@@ -94,7 +94,7 @@ character, and doing it well. No macro language, no forty nested menus, no hidde
   previous/next, Esc to close.
 - 🕰️ **Sense of time** (optional): the date, the hour and the time elapsed since your last
   message, injected as plain facts — visible in the inspector like everything else.
-- 🖼️ **Images** for vision models: detection from the backend (Ollama), or forced, or off. The
+- 🖼️ **Images** for vision models: detection from the backend (Ollama, or llama.cpp with the model's `--mmproj`), or forced, or off. The
   paperclip only exists when the model can actually read an image; pictures are resized in the
   browser before they leave it, shown as thumbnails, and open full screen on click.
 - 💬 **First message**: several written greetings (one picked at random), or the model opens the

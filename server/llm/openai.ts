@@ -94,6 +94,34 @@ interface SseChunk {
   usage?: { prompt_tokens?: number } | null
 }
 
+const REFUSAL_MAX = 300
+
+/**
+ * La phrase utile d'un refus du niveau de raisonnement : le message d'erreur du
+ * backend (JSON `error.message`, ou le texte brut), réduit à sa dernière ligne qui
+ * parle de « reasoning effort », sans le préfixe « Error: Jinja Exception: ».
+ */
+export function reasoningRefusal(text: string): string {
+  let message = text
+  try {
+    const json = JSON.parse(text) as { error?: { message?: unknown } | string; message?: unknown }
+    const inner = typeof json.error === 'object' && json.error !== null ? json.error.message : json.error ?? json.message
+    if (typeof inner === 'string') message = inner
+  } catch {
+    // pas du JSON : le texte brut
+  }
+  const line = message
+    .split(/\r?\n/)
+    .filter((l) => /reasoning[ _]effort/i.test(l))
+    .pop()
+  const clean = (line ?? message)
+    .replace(/^\s*(error:\s*)?(jinja exception:\s*)?/i, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s.]+$/, '') // la phrase de l'interface la met entre parenthèses
+    .trim()
+  return clean.length > REFUSAL_MAX ? clean.slice(0, REFUSAL_MAX - 1) + '…' : clean
+}
+
 export async function streamChatCompletion(opts: {
   settings: Settings
   messages: unknown[]
@@ -139,6 +167,13 @@ export async function streamChatCompletion(opts: {
   }
   if (!res.ok) {
     const text = await res.text().catch(() => '')
+    // Un niveau de raisonnement que le backend ne connaît pas n'est pas toujours
+    // ignoré : avec llama.cpp, le gabarit de Qwen3.8 lève une erreur (« Unexpected
+    // reasoning effort max… ») et CHAQUE message échoue. Dit clairement, avec les
+    // niveaux que le backend annonce, plutôt qu'un bloc d'erreur Jinja.
+    if (typeof body.reasoning_effort === 'string' && /reasoning[ _]effort/i.test(text)) {
+      throw new CodedError(ErrorCodes.llmReasoningLevelRejected, { level: body.reasoning_effort, detail: reasoningRefusal(text) })
+    }
     throw new CodedError(ErrorCodes.llmHttpError, { status: res.status, detail: text.slice(0, 500) })
   }
   if (!res.body) throw new CodedError(ErrorCodes.llmNoBody)

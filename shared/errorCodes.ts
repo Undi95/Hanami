@@ -88,6 +88,7 @@ export const ErrorCodes = {
 
   // ── Backend LLM & TTS ────────────────────────────────────────────────────
   llmHttpError: 'llmHttpError', // { status, detail }
+  llmReasoningLevelRejected: 'llmReasoningLevelRejected', // { level, detail }
   llmNoBody: 'llmNoBody',
   llmNoSseChunk: 'llmNoSseChunk',
   llmUnreachable: 'llmUnreachable', // { detail }
