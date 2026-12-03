@@ -13,8 +13,12 @@
 // chaque tour, sans contenu ; le journal des tours (ce qui s'y écrit, ce qui s'y
 // fond, ses plafonds, sa lecture par l'API) et le bloc qui le rend au
 // personnage ; le passage de main à l'utilisateur (chat, compaction, mémoire) ;
-// et que les messages spontanés se taisent quand les tours autonomes sont
-// allumés.
+// le côté autonome : un seul personnage y vit, ses tours se jouent dans SA
+// conversation quel que soit le personnage affiché, une config d'avant est
+// reprise une fois, son API (remplacer sur confirmation, rythme borné, pause,
+// retour en simple, suppression du personnage) et le PUT des Réglages qui n'y
+// touche pas ; et que les messages spontanés ne sont jamais pour le personnage
+// autonome, mais restent aux personnages du côté simple.
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
@@ -544,7 +548,7 @@ async function main(): Promise<void> {
     storage.appendChatMessage(character.id, journal.id, { role: 'assistant', content: 'Bonjour.', ts: new Date().toISOString() })
   })
 
-  await check('bloc rendu au personnage : ses tours, leurs appels sans les résultats, seulement quand le mode est allumé', async () => {
+  await check('bloc rendu au personnage : ses tours, leurs appels sans les résultats, seulement tant qu’il est du côté autonome', async () => {
     const { injected } = buildPayload(character.id, journal.id, loadSettings())
     assert(injected.includes('## Your own turns'), 'le bloc doit être dans le texte ajouté')
     assert(injected.includes('memory_save') && injected.includes('carnet.md'), "les appels d'outils doivent y figurer")
@@ -556,9 +560,13 @@ async function main(): Promise<void> {
     script.push({ content: '(silence)' })
     equal(await auto.runAutonomousTurn(), 'silent', 'issue')
     assert(String(lastRequest().messages[0].content).includes('## Your own turns'), 'le bloc doit partir au modèle pendant un tour')
+    // En pause, il vit toujours du côté autonome : ce journal reste son souvenir.
     saveSettings({ autonomousEnabled: false })
-    assert(!buildPayload(character.id, journal.id, loadSettings()).injected.includes('## Your own turns'), 'mode éteint : rien de ce mode dans le prompt')
-    saveSettings({ autonomousEnabled: true })
+    assert(buildPayload(character.id, journal.id, loadSettings()).injected.includes('## Your own turns'), 'en pause : le bloc reste')
+    // Ramené du côté simple : plus rien de ce mode dans son prompt.
+    saveSettings({ autonomousCharacter: '' })
+    assert(!buildPayload(character.id, journal.id, loadSettings()).injected.includes('## Your own turns'), 'côté simple : rien de ce mode dans le prompt')
+    saveSettings({ autonomousEnabled: true, autonomousCharacter: character.id })
     const autre = storage.createChat(character.id, 'sans journal')
     storage.appendChatMessage(character.id, autre.id, { role: 'assistant', content: 'Rien ici.', ts: new Date().toISOString() })
     assert(
@@ -831,20 +839,205 @@ async function main(): Promise<void> {
   script.length = 0
   setActive(chat.id)
 
+  console.log('\nLe côté autonome')
+
+  const { autonomyRouter } = await import('../server/api/autonomy')
+  const { settingsRouter } = await import('../server/api/settings')
+  const ui = (active: string, chats: Record<string, string>): void =>
+    fs.writeFileSync(path.join(TMP, 'ui.json'), JSON.stringify({ activeCharacter: active, activeChat: chats }))
+  const autre = storage.createCharacter({ name: 'Autre', systemPrompt: "Tu es un second personnage d'essai." })
+  const filAutre = storage.createChat(autre.id, 'autre')
+  storage.appendChatMessage(autre.id, filAutre.id, { role: 'assistant', content: 'Salut.', ts: new Date().toISOString() })
+  const sienne = storage.createChat(character.id, 'sienne')
+  storage.appendChatMessage(character.id, sienne.id, { role: 'assistant', content: 'Bonjour.', ts: new Date().toISOString() })
+  saveSettings({ autonomousEnabled: true, autonomousCharacter: character.id })
+
+  await check('il joue ses tours dans SA conversation, même quand un autre personnage est affiché', async () => {
+    ui(autre.id, { [character.id]: sienne.id, [autre.id]: filAutre.id })
+    script.push({ content: 'Je vis ma vie.' })
+    equal(await auto.runAutonomousTurn(), 'spoke', 'issue')
+    const m = storage.readChat(character.id, sienne.id).messages
+    equal(m[m.length - 1].content, 'Je vis ma vie.', 'écrit dans sa conversation')
+    equal(m[m.length - 1].autonomous, true, 'marqué autonome')
+    equal(storage.readChat(autre.id, filAutre.id).messages.length, 1, "rien dans la conversation affichée, celle de l'autre")
+  })
+
+  await check('sans conversation retenue pour lui : sa conversation la plus récente', async () => {
+    ui(autre.id, { [autre.id]: filAutre.id })
+    await sleep(20)
+    storage.appendChatMessage(character.id, sienne.id, { role: 'assistant', content: 'Encore moi.', ts: new Date().toISOString() })
+    script.push({ content: 'Toujours là.' })
+    equal(await auto.runAutonomousTurn(), 'spoke', 'issue')
+    const m = storage.readChat(character.id, sienne.id).messages
+    equal(m[m.length - 1].content, 'Toujours là.', 'écrit dans sa conversation la plus récente')
+  })
+
+  await check('en pause, personnage disparu, ou personne du côté autonome : aucun tour', async () => {
+    saveSettings({ autonomousEnabled: false })
+    equal(await auto.runAutonomousTurn(), 'off', 'en pause')
+    saveSettings({ autonomousEnabled: true, autonomousCharacter: 'disparu' })
+    equal(await auto.runAutonomousTurn(), 'no-target', 'personnage autonome disparu')
+    saveSettings({ autonomousCharacter: '' })
+    fs.writeFileSync(path.join(TMP, 'ui.json'), '{}')
+    equal(await auto.runAutonomousTurn(), 'off', 'personne du côté autonome, personne à reprendre')
+    saveSettings({ autonomousEnabled: true, autonomousCharacter: character.id })
+  })
+
+  await check("config d'avant : tours allumés sans personnage → le personnage affiché devient LE personnage autonome, une fois pour toutes", () => {
+    saveSettings({ autonomousEnabled: true, autonomousCharacter: '' })
+    ui(autre.id, { [autre.id]: filAutre.id })
+    equal(auto.adoptLegacyAutonomy().autonomousCharacter, autre.id, 'repris')
+    equal(loadSettings().autonomousCharacter, autre.id, 'enregistré')
+    ui(character.id, { [character.id]: sienne.id })
+    equal(auto.adoptLegacyAutonomy().autonomousCharacter, autre.id, "il ne suit plus l'écran")
+    saveSettings({ autonomousEnabled: false, autonomousCharacter: '' })
+    equal(auto.adoptLegacyAutonomy().autonomousCharacter, '', 'tours éteints : rien à reprendre')
+    saveSettings({ autonomousEnabled: true, autonomousCharacter: '' })
+    ui('disparu', { disparu: filAutre.id })
+    equal(auto.adoptLegacyAutonomy().autonomousCharacter, '', 'personnage affiché disparu : rien à reprendre')
+    saveSettings({ autonomousEnabled: true, autonomousCharacter: character.id })
+  })
+
+  await check("le bloc de ses tours n'est jamais donné à un autre personnage", () => {
+    storage.appendTurnLog(autre.id, filAutre.id, { ts: new Date().toISOString(), outcome: 'silent' })
+    assert(!buildPayload(autre.id, filAutre.id, loadSettings()).injected.includes('## Your own turns'), 'pas pour un personnage du côté simple')
+    assert(buildPayload(character.id, sienne.id, loadSettings()).injected.includes('## Your own turns'), 'pour le personnage autonome')
+  })
+
+  const appAuto = express()
+  appAuto.use(express.json())
+  appAuto.use(autonomyRouter)
+  appAuto.use(settingsRouter)
+  appAuto.use(charactersRouter)
+  const serveurAuto = http.createServer(appAuto)
+  await new Promise<void>((r) => serveurAuto.listen(0, '127.0.0.1', r))
+  const baseAuto = `http://127.0.0.1:${(serveurAuto.address() as AddressInfo).port}`
+  const putAutonomy = async (body: unknown): Promise<{ status: number; json: { error?: string; params?: Record<string, unknown>; characterId?: string; enabled?: boolean; paceSeconds?: number } }> => {
+    const r = await fetch(`${baseAuto}/api/autonomy`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return { status: r.status, json: (await r.json()) as never }
+  }
+  try {
+    await check('API : un seul personnage autonome, remplacer sur confirmation, rythme borné, pause, retour en simple', async () => {
+      const got = (await (await fetch(`${baseAuto}/api/autonomy`)).json()) as { characterId: string; enabled: boolean }
+      equal(got.characterId, character.id, 'qui vit du côté autonome')
+      equal(got.enabled, true, 'tours en marche')
+      equal((await putAutonomy({ characterId: 'inconnu' })).status, 404, 'personnage inconnu')
+      const pris = await putAutonomy({ characterId: autre.id })
+      equal(pris.status, 409, 'un autre y vit déjà')
+      equal(pris.json.error, 'autonomousTaken', 'code')
+      equal(pris.json.params?.name, 'Jetable', 'le nom de celui qui y vit')
+      const remplace = await putAutonomy({ characterId: autre.id, replace: true })
+      equal(remplace.status, 200, 'remplacer, sur confirmation')
+      equal(remplace.json.characterId, autre.id, 'nouveau personnage autonome')
+      equal(remplace.json.enabled, true, 'ses tours démarrent')
+      equal((await putAutonomy({ paceSeconds: AUTONOMOUS_PACE_MIN - 1 })).json.error, 'autonomousPaceInvalid', 'rythme trop court')
+      equal((await putAutonomy({ paceSeconds: 90.5 })).status, 400, 'rythme non entier')
+      equal((await putAutonomy({ paceSeconds: 120 })).json.paceSeconds, 120, 'rythme changé')
+      equal((await putAutonomy({ enabled: 'oui' })).json.error, 'badRequest', 'type faux')
+      equal((await putAutonomy({ enabled: false })).json.enabled, false, 'en pause')
+      const retour = await putAutonomy({ characterId: '' })
+      equal(retour.json.characterId, '', 'ramené du côté simple')
+      equal(retour.json.enabled, false, 'ses tours sont arrêtés')
+      equal((await putAutonomy({ enabled: true })).json.error, 'autonomousNoCharacter', 'pas de tours sans personnage autonome')
+      equal((await putAutonomy({ characterId: character.id })).json.enabled, true, 'renvoyé du côté autonome : ses tours démarrent')
+    })
+
+    await check('une fenêtre de Réglages restée ouverte ne défait rien : leur PUT ignore le côté autonome', async () => {
+      const r = await fetch(`${baseAuto}/api/settings`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autonomousEnabled: false, autonomousCharacter: '', autonomousPaceSeconds: 999, temperature: 0.7 }),
+      })
+      equal(r.status, 200, 'PUT des Réglages')
+      const s = loadSettings()
+      equal(s.autonomousCharacter, character.id, 'personnage autonome intact')
+      equal(s.autonomousEnabled, true, 'tours intacts')
+      equal(s.autonomousPaceSeconds, 120, 'rythme intact')
+      equal(s.temperature, 0.7, 'le reste des Réglages est enregistré')
+    })
+
+    await check("changer de personnage autonome abandonne le tour en cours : rien ne s'écrit après", async () => {
+      ui(autre.id, { [character.id]: sienne.id, [autre.id]: filAutre.id })
+      const avant = storage.readChat(character.id, sienne.id).messages.length
+      script.push({ content: 'Trop tard.', delayMs: 1500 })
+      const tour = auto.runAutonomousTurn()
+      await sleep(200)
+      equal((await putAutonomy({ characterId: autre.id, replace: true })).status, 200, 'remplacé')
+      equal(await tour, 'moved', 'tour abandonné')
+      equal(storage.readChat(character.id, sienne.id).messages.length, avant, "rien d'écrit dans l'ancienne conversation")
+      await putAutonomy({ characterId: character.id, replace: true })
+    })
+
+    await check('supprimer le personnage autonome vide le côté autonome', async () => {
+      const passager = storage.createCharacter({ name: 'Passager', systemPrompt: "Tu es un personnage d'essai de passage." })
+      saveSettings({ autonomousCharacter: passager.id, autonomousEnabled: true })
+      equal((await fetch(`${baseAuto}/api/characters/${passager.id}`, { method: 'DELETE' })).status, 200, 'suppression')
+      equal(loadSettings().autonomousCharacter, '', 'côté autonome vidé')
+      equal(loadSettings().autonomousEnabled, false, 'tours arrêtés')
+      saveSettings({ autonomousCharacter: character.id, autonomousEnabled: true })
+    })
+  } finally {
+    serveurAuto.closeAllConnections()
+    serveurAuto.close()
+  }
+
+  await check('le minuteur repart de zéro quand un autre personnage passe du côté autonome', async () => {
+    const pace = loadSettings().autonomousPaceSeconds
+    let now = 1_000_000
+    const state = auto.newPaceState(now)
+    ui(character.id, { [character.id]: sienne.id, [autre.id]: filAutre.id })
+    equal(auto.beat(state, () => now), null, 'allumé : pas de tour tout de suite')
+    now += pace * 1000
+    script.push({ content: '(silence)' })
+    const premier = auto.beat(state, () => now)
+    assert(premier !== null, 'un tour, minuteur écoulé')
+    await premier
+    saveSettings({ autonomousCharacter: autre.id })
+    now += pace * 1000
+    equal(auto.beat(state, () => now), null, 'un autre personnage : le minuteur repart')
+    now += pace * 1000
+    script.push({ content: 'À moi.' })
+    const second = auto.beat(state, () => now)
+    assert(second !== null, 'puis un tour, pour lui')
+    equal(await second, 'spoke', 'issue')
+    const m = storage.readChat(autre.id, filAutre.id).messages
+    equal(m[m.length - 1].content, 'À moi.', 'dans SA conversation')
+    saveSettings({ autonomousCharacter: character.id })
+  })
+
+  script.length = 0
+  setActive(chat.id)
+
   console.log('\nMessages spontanés')
 
-  await check('tours autonomes allumés : les messages spontanés se taisent ; éteints : ils reprennent', async () => {
+  await check("le personnage autonome n'a pas de messages spontanés (en marche ou en pause) ; un personnage simple les garde ; ramené en simple, il les retrouve", async () => {
     const vieux = storage.createChat(character.id, 'absence')
-    fs.writeFileSync(path.join(TMP, 'ui.json'), JSON.stringify({ activeCharacter: character.id, activeChat: { [character.id]: vieux.id } }))
+    ui(character.id, { [character.id]: vieux.id })
     storage.appendChatMessage(character.id, vieux.id, { role: 'assistant', content: 'À plus tard.', ts: new Date(Date.now() - 6 * 3600 * 1000).toISOString() })
-    saveSettings({ spontaneousEnabled: true, spontaneousStartHour: 0, spontaneousEndHour: 0 })
+    saveSettings({ spontaneousEnabled: true, spontaneousStartHour: 0, spontaneousEndHour: 0, autonomousEnabled: true, autonomousCharacter: character.id })
     const avant = requests.length
     await runSpontaneousTick()
-    equal(requests.length, avant, 'appels au modèle, tours autonomes allumés')
+    equal(requests.length, avant, 'personnage autonome, tours en marche : aucun appel')
     saveSettings({ autonomousEnabled: false })
+    await runSpontaneousTick()
+    equal(requests.length, avant, 'personnage autonome, tours en pause : aucun appel')
+    // Un personnage du côté simple, affiché pendant que l'autonome vit sa vie : il garde les siens.
+    saveSettings({ autonomousEnabled: true })
+    const simple = storage.createCharacter({ name: 'Simple', systemPrompt: "Tu es un personnage d'essai du côté simple." })
+    const filSimple = storage.createChat(simple.id, 'absence')
+    storage.appendChatMessage(simple.id, filSimple.id, { role: 'assistant', content: 'À plus tard.', ts: new Date(Date.now() - 6 * 3600 * 1000).toISOString() })
+    ui(simple.id, { [character.id]: vieux.id, [simple.id]: filSimple.id })
     script.push({ content: 'Tu me manques un peu.' })
     await runSpontaneousTick()
-    equal(requests.length, avant + 1, 'appels au modèle, tours autonomes éteints')
+    equal(requests.length, avant + 1, 'personnage simple : un appel')
+    const s = storage.readChat(simple.id, filSimple.id).messages
+    equal(s[s.length - 1].spontaneous, true, 'message spontané écrit chez le personnage simple')
+    // Ramené du côté simple, l'autonome retrouve les siens.
+    saveSettings({ autonomousCharacter: '', autonomousEnabled: false })
+    ui(character.id, { [character.id]: vieux.id })
+    script.push({ content: 'Je pensais à toi.' })
+    await runSpontaneousTick()
+    equal(requests.length, avant + 2, 'ramené en simple : un appel')
     const m = storage.readChat(character.id, vieux.id).messages
     equal(m[m.length - 1].spontaneous, true, 'message spontané écrit')
     equal(m[m.length - 1].autonomous, undefined, 'pas marqué autonome')

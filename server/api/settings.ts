@@ -45,6 +45,12 @@ settingsRouter.put('/api/settings', (req, res) => {
       ;(patch as Record<string, unknown>)[key] = value
     }
   }
+  // Le côté autonome ne change que par /api/autonomy (la fiche du personnage) :
+  // une fenêtre de Réglages ouverte avant un changement ne doit pas le défaire
+  // en renvoyant ses anciennes valeurs.
+  delete patch.autonomousEnabled
+  delete patch.autonomousPaceSeconds
+  delete patch.autonomousCharacter
   // Personas : le client envoie la collection + le défaut — s'il en touche un
   // des deux, l'autre est repris des réglages courants pour que la paire soit
   // cohérente après save. La normalisation (shared/personas.ts) fait le reste :

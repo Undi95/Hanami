@@ -34,6 +34,7 @@ import { startAutonomous } from './lib/autonomous'
 import { startEnvironmentIndex } from './lib/envIndex'
 import { uiRouter } from './api/ui'
 import { webRouter } from './api/web'
+import { autonomyRouter } from './api/autonomy'
 
 function firstLanIPv4(): string {
   for (const list of Object.values(os.networkInterfaces())) {
@@ -98,6 +99,7 @@ async function main(): Promise<void> {
   app.use(statsRouter)
   app.use(uiRouter)
   app.use(webRouter)
+  app.use(autonomyRouter)
   app.use(backupRouter)
 
   // Filet de l'API : TOUT ce qui reste sous /api répond en JSON codé, comme le

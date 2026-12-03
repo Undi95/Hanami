@@ -3473,6 +3473,77 @@ a.credit-link {
   color: var(--danger);
 }
 
+/* Les deux usages de Hanami. Le côté autonome se voit sans chercher : une
+   pastille à côté du nom (elle mène à ce qu'il a fait pendant ses tours), deux
+   sections dans la liste des personnages, et le bloc « Côté » de sa fiche. */
+.autonomy-pill {
+  flex: none;
+  font: inherit;
+  font-size: 10.5px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+
+.autonomy-pill.paused {
+  color: var(--text-dim);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--border);
+}
+
+.autonomy-pill:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.char-section {
+  margin: 14px 0 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.char-section:first-child {
+  margin-top: 0;
+}
+
+.char-side-note {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.side-block {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.side-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.side-badge {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.side-badge.autonomous {
+  color: var(--accent);
+}
+
+.side-settings {
+  margin-top: 8px;
+}
+
 /* Journal des tours autonomes (onglet « Tours » de l'inspecteur) : une entrée
    par tour, la plus récente en haut. Même sobriété que les pensées et les
    résultats d'outils du fil, dont elle reprend les blocs repliables. */

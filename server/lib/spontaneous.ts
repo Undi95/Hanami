@@ -5,8 +5,9 @@
 //
 // AUCUN état supplémentaire sur disque : tout se déduit du .jsonl de la
 // conversation active (les messages du moteur portent `spontaneous: true`).
-import { effectiveSettings, loadSettings } from '../config'
+import { effectiveSettings } from '../config'
 import { readUiPrefs } from '../api/ui'
+import { adoptLegacyAutonomy } from './autonomous'
 import { buildPayload } from '../api/chat'
 import { appendChatMessage, getCharacter, readChat } from './storage'
 import { streamChatCompletion } from '../llm/openai'
@@ -107,16 +108,20 @@ async function generate(
  */
 export async function runSpontaneousTick(): Promise<void> {
   if (generating) return
-  const settings = loadSettings()
+  // Relu par adoptLegacyAutonomy : une config d'avant le côté autonome (tours
+  // allumés pour le personnage affiché) a son personnage autonome AVANT d'être jugée.
+  const settings = adoptLegacyAutonomy()
   if (!settings.spontaneousEnabled) return
-  // Les tours autonomes (server/lib/autonomous.ts) remplacent les messages
-  // spontanés : deux moteurs n'écrivent pas d'eux-mêmes dans le même fil.
-  if (settings.autonomousEnabled) return
   if (!withinWindow(new Date(), settings.spontaneousStartHour, settings.spontaneousEndHour)) return
 
   const target = activeTarget()
   if (!target) return
   const { characterId, chatId } = target
+  // Le personnage autonome a ses propres tours (server/lib/autonomous.ts), en
+  // marche ou en pause : les messages spontanés ne sont pas pour lui — deux
+  // moteurs n'écrivent pas d'eux-mêmes dans le même fil. Les personnages du côté
+  // simple, eux, gardent les leurs.
+  if (settings.autonomousCharacter !== '' && characterId === settings.autonomousCharacter) return
   // Réglages EFFECTIFS du personnage : un message spontané est aussi un message
   // « de » lui — les overrides de sa carte (modèle, température…) s'appliquent.
   // Les garde-fous ci-dessus (activé, plage horaire) restent globaux : ils ne

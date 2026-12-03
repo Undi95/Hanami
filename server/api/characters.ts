@@ -25,8 +25,9 @@ import { buildCardV2, cardDisposition, embedCardInPng, safeCardFileName } from '
 import { sniffFamily } from './assets'
 import { httpError, sendJsonError } from '../lib/errors'
 import { ErrorCodes } from '../../shared/errorCodes'
-import { loadSettings } from '../config'
+import { loadSettings, saveSettings } from '../config'
 import { retireWorkspace } from '../tools/fileTools'
+import { yieldToUser } from '../lib/turnGate'
 
 export const charactersRouter = Router()
 charactersRouter.use(express.json({ limit: '5mb' }))
@@ -146,11 +147,18 @@ charactersRouter.put('/api/characters/:id', (req, res) => {
   }
 })
 
-charactersRouter.delete('/api/characters/:id', (req, res) => {
+charactersRouter.delete('/api/characters/:id', async (req, res) => {
   try {
     if (!findCharacter(req.params.id)) {
       httpError(res, 404, ErrorCodes.characterNotFound, { id: req.params.id })
       return
+    }
+    // Le personnage autonome supprimé : le côté autonome se vide, ses tours
+    // s'arrêtent — et un tour en cours pour lui est abandonné avant que son
+    // dossier ne disparaisse.
+    if (loadSettings().autonomousCharacter === req.params.id) {
+      saveSettings({ autonomousCharacter: '', autonomousEnabled: false })
+      await yieldToUser()
     }
     deleteCharacter(req.params.id)
     // Son dossier de travail est mis de côté (jamais effacé) : un personnage

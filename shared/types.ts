@@ -82,8 +82,12 @@ export interface Settings {
   spontaneousEndHour: number // heure locale après laquelle il n'écrit plus (0-23)
   // Tours autonomes (moteur server/lib/autonomous.ts) : le personnage a des tours
   // À LUI, sur un minuteur — il peut agir avec ses outils, écrire, ou laisser passer.
-  autonomousEnabled: boolean // opt-in : éteint, aucun tour ne se joue sans message de l'utilisateur
+  autonomousEnabled: boolean // ses tours en marche (false = en pause) ; sans personnage autonome, rien ne se joue
   autonomousPaceSeconds: number // secondes entre la fin d'un tour autonome et le suivant (bornes : server/config.ts)
+  // Le personnage du côté AUTONOME — un seul à la fois ; '' = aucun, tous sont du
+  // côté simple. Ces trois réglages ne changent que par /api/autonomy (la fiche
+  // du personnage), jamais par le PUT des Réglages.
+  autonomousCharacter: string
   visionMode: VisionMode // envoi d'images au modèle (détection auprès du backend par défaut)
   webSearchEnabled: boolean // expose l'outil web_search au modèle
   webSearchEngine: WebSearchEngine // moteur utilisé par web_search
@@ -306,6 +310,16 @@ export interface WebAccessEntry {
   detail?: string // raison du refus ou de l'échec, adresse finale, résultats masqués…
   count?: number // résultats rendus (recherche) ou partie lue (page)
   ms?: number // durée
+}
+
+/**
+ * Le côté autonome (GET/PUT /api/autonomy) : QUEL personnage y vit (un seul ;
+ * '' = aucun), si ses tours sont en marche, et leur rythme.
+ */
+export interface AutonomyState {
+  characterId: string
+  enabled: boolean
+  paceSeconds: number
 }
 
 /** La liste des hôtes bloqués telle que la montrent les Réglages. */

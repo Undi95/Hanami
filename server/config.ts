@@ -59,9 +59,11 @@ export const DEFAULT_SETTINGS: Settings = {
   spontaneousEnabled: false,
   spontaneousStartHour: 9,
   spontaneousEndHour: 22,
-  // Opt-in : par défaut aucun tour ne se joue sans message de l'utilisateur.
+  // Opt-in : par défaut aucun personnage n'est autonome, aucun tour ne se joue
+  // sans message de l'utilisateur.
   autonomousEnabled: false,
   autonomousPaceSeconds: 300,
+  autonomousCharacter: '',
   // 'auto' : Hanami demande au backend si le modèle voit les images (GET /api/vision).
   visionMode: 'auto',
   // Opt-in : DuckDuckGo (sans clé) par défaut — SearXNG ou Tavily au choix, via le sélecteur.
@@ -159,6 +161,9 @@ export function loadSettings(): Settings {
       AUTONOMOUS_PACE_MAX,
       DEFAULT_SETTINGS.autonomousPaceSeconds,
     )
+    // L'identifiant du personnage autonome : une chaîne courte, ou personne.
+    merged.autonomousCharacter =
+      typeof merged.autonomousCharacter === 'string' ? merged.autonomousCharacter.trim().slice(0, 120) : ''
     // Les réglages du MODÈLE, même règle (trouvé au test complet : température
     // −5, maxTokens −1, contexte de 10¹² et backendUrl « javascript: » étaient
     // tous enregistrés tels quels). Hors bornes → la valeur par défaut : on

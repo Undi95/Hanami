@@ -18,6 +18,10 @@ interface Props {
   /** Bascule la recherche du fil (Ctrl+F rendu visible, et atteignable au doigt). */
   onToggleSearch: () => void
   onOpen: (d: DialogKind) => void
+  /** Le personnage affiché vit du côté autonome : ses tours en marche ('on') ou en pause. null = côté simple. */
+  autonomy?: 'on' | 'paused' | null
+  /** Ouvre ce qu'il a fait pendant ses tours (l'onglet Tours de l'inspecteur). */
+  onOpenTurns?: () => void
 }
 
 // Seuil d'auto-compaction, en % BRUT du contexte du modèle. Déclaré ici parce
@@ -66,6 +70,8 @@ export default function TopBar({
   onToggleHide,
   onToggleSearch,
   onOpen,
+  autonomy = null,
+  onOpenTurns,
 }: Props) {
   const { t } = useI18n()
   const buttons: { kind: DialogKind; title: string; disabled: boolean; icon: React.ReactNode }[] = [
@@ -197,6 +203,19 @@ export default function TopBar({
       </div>
       <div className="topbar-sub">
         <span className="topbar-name">{characterName}</span>
+        {/* Côté autonome : dit à l'écran que ce personnage vit sa vie, et mène
+            d'un clic à ce qu'il a fait pendant ses tours. */}
+        {autonomy !== null && (
+          <button
+            type="button"
+            className={`autonomy-pill${autonomy === 'paused' ? ' paused' : ''}`}
+            title={t('autonomyPillTitle', { name: characterName })}
+            disabled={!hasChat}
+            onClick={onOpenTurns}
+          >
+            {t(autonomy === 'on' ? 'autonomyPillOn' : 'autonomyPillPaused')}
+          </button>
+        )}
         {chatTitle && <span className="topbar-title">{chatTitle}</span>}
         {contextPercent !== null && <CtxBadge percent={contextPercent} title={contextTitle} />}
       </div>

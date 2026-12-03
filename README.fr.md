@@ -113,13 +113,18 @@ avec un personnage, bien. Pas de macros, pas de 40 menus, pas de magie cachée.
   environ 4 h, puis 10 h, puis 24 h, et enfin, vers 48 h, un dernier mot compréhensif avant de se
   taire jusqu'à ton retour. Quatre messages en tout, jamais en dehors de la plage horaire que tu
   fixes.
-- ⏳ **Tours autonomes** (opt-in) : sur un minuteur que tu règles (de 10 secondes à un jour), le
-  personnage a des tours à lui, sans attendre un message — il peut se servir de ses outils,
-  t'écrire, ou laisser passer. Tu passes toujours avant lui : s'il joue un tour quand tu écris, le
-  tour est abandonné ; après trois messages restés sans réponse, il se tait jusqu'à ton retour.
-  Chaque tour laisse une entrée dans un journal propre à la conversation (onglet *Tours* de
-  l'Inspecteur : ses actions, son raisonnement, son issue), qu'il relit lui-même pour se souvenir
-  de ce qu'il a fait. Remplace les messages spontanés tant qu'il est allumé.
+- ⏳ **Deux côtés : simple et autonome** (opt-in). Chaque personnage commence du côté *simple* :
+  tu parles, il répond. Depuis sa fiche, tu peux envoyer UN personnage à la fois du côté
+  *autonome* : sur un minuteur que tu règles (de 30 secondes à un jour), il a des tours à lui,
+  sans attendre un message — dans sa dernière conversation, même quand tu parles à un autre
+  personnage — et peut se servir de ses outils, t'écrire, ou laisser passer. Tu passes toujours
+  avant lui : s'il joue un tour quand tu écris, le tour est abandonné ; après trois messages restés
+  sans réponse, il se tait jusqu'à ton retour. Ses tours peuvent être mis en pause, et le ramener
+  du côté simple garde tout (carte, corps 3D, conversations, mémoire, dossier de notes). Chaque
+  tour laisse une entrée dans un journal propre à la conversation (onglet *Tours* de
+  l'Inspecteur, à un clic de la pastille *autonome* à côté de son nom), qu'il relit lui-même pour
+  se souvenir de ce qu'il a fait. Le personnage autonome n'a pas de messages spontanés ; les
+  autres les gardent.
 
 ### L'avatar et l'écran
 
@@ -272,7 +277,7 @@ Trois onglets, un seul formulaire — changer d'onglet ne perd rien et n'enregis
   3D, animations gestuelles, scène vivante).
 - **Modèle** — URL du backend, clé API, modèle, images (vision), température, tokens max, longueur
   d'historique, taille de contexte du modèle, mode du modèle, compaction automatique.
-- **Fonctions** — notion du temps, pensées, synthèse vocale, messages spontanés, tours autonomes,
+- **Fonctions** — notion du temps, pensées, synthèse vocale, messages spontanés, où se règlent les tours autonomes,
   mémoire, outils fichiers, dossier sandbox, recherche web, lecture de pages web, mot de passe
   d'accès, sauvegarde et restauration des données.
 

@@ -240,7 +240,7 @@ function AppInner() {
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   // Onglet d'ouverture de l'Inspecteur : 'system' par la barre du haut, 'scene'
   // quand on vient de la liste des conversations chercher ses notes de scène.
-  const [inspectorTab, setInspectorTab] = useState<'system' | 'scene'>('system')
+  const [inspectorTab, setInspectorTab] = useState<'system' | 'scene' | 'turns'>('system')
   // Loupe de la TopBar : un compteur, incrémenté à chaque clic, que MessageList
   // observe pour ouvrir (ou refermer) sa barre de recherche. Le Ctrl+F, lui, reste
   // entièrement géré dans MessageList.
@@ -1100,7 +1100,11 @@ function AppInner() {
   const refreshInFlightRef = useRef(false)
   const lastRefreshRef = useRef(0)
   const pulseRef = useRef<{ chatId: string; mtime: number } | null>(null)
-  const autonomousOn = settings?.autonomousEnabled === true
+  // Le personnage AFFICHÉ vit-il du côté autonome (ses tours en marche ou en
+  // pause) ? Le pouls ne bat que pour lui, tours en marche : ailleurs, aucun
+  // tour n'écrit dans le fil qu'on regarde.
+  const autonomousHere = !!character && !!settings && settings.autonomousCharacter === character.id
+  const autonomousOn = autonomousHere && settings?.autonomousEnabled === true
   useEffect(() => {
     /**
      * Relit le fil si son nombre de messages a changé. `fromPulse` saute le
@@ -2130,6 +2134,11 @@ function AppInner() {
           }}
           onToggleHide={() => setCollapsed((c) => !c)}
           onToggleSearch={() => setSearchSignal((n) => n + 1)}
+          autonomy={autonomousHere ? (settings?.autonomousEnabled ? 'on' : 'paused') : null}
+          onOpenTurns={() => {
+            setInspectorTab('turns')
+            setDialog('inspector')
+          }}
           onOpen={(kind) => {
             // Par la barre du haut, l'Inspecteur s'ouvre toujours sur son premier
             // onglet (le chemin « notes de scène » repose l'onglet lui-même).
@@ -2459,6 +2468,13 @@ function AppInner() {
             refreshCharacters().catch((e) => console.error('[characters]', e))
             if (character?.id === c.id) setCharacter(c)
           }}
+          // Le côté autonome a changé depuis la fiche : les réglages en mémoire
+          // suivent (pastille, pouls, onglet des tours), sans recharger la page.
+          onAutonomyChanged={(a) =>
+            setSettings((s) =>
+              s ? { ...s, autonomousCharacter: a.characterId, autonomousEnabled: a.enabled, autonomousPaceSeconds: a.paceSeconds } : s,
+            )
+          }
           onDeleted={(id) => {
             handleCharacterDeleted(id).catch((e) => console.error('[characters]', e))
           }}
@@ -2509,7 +2525,7 @@ function AppInner() {
         <PromptInspector
           characterId={character.id}
           chatId={chatMeta.id}
-          autonomousEnabled={autonomousOn}
+          autonomousEnabled={autonomousHere}
           initialTab={inspectorTab}
           summary={chatMeta.summary ?? ''}
           sceneNotes={chatMeta.sceneNotes ?? ''}

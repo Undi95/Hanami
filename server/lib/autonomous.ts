@@ -1,10 +1,16 @@
-// Tours autonomes : le personnage a des tours À LUI, sur un minuteur réglable
-// (Settings.autonomousPaceSeconds). À chaque tour il reçoit une consigne qui
-// n'est JAMAIS sauvegardée dans le chat ; il peut agir avec les outils que les
+// Tours autonomes : le personnage du côté AUTONOME (Settings.autonomousCharacter,
+// un seul à la fois) a des tours À LUI, sur un minuteur réglable
+// (Settings.autonomousPaceSeconds), en marche ou en pause
+// (Settings.autonomousEnabled). À chaque tour il reçoit une consigne qui n'est
+// JAMAIS sauvegardée dans le chat ; il peut agir avec les outils que les
 // réglages exposent, écrire un message, ou laisser passer le tour.
 //
-// Ce que ce premier pas fait, et ne fait pas :
-//  - un tour ne se joue QUE si rien n'attend : la conversation active existe,
+// Ses tours se jouent dans SA dernière conversation (celle ouverte en dernier
+// pour lui, sinon la plus récente), que l'utilisateur l'ait à l'écran ou parle
+// à un autre personnage : il vit sa vie, et rend la main dès qu'on écrit.
+//
+// Ce que ce moteur fait, et ne fait pas :
+//  - un tour ne se joue QUE si rien n'attend : sa conversation existe,
 //    n'est pas vide, et son dernier message n'est pas de l'utilisateur (une
 //    vraie réponse est due — c'est le flux normal qui s'en charge, jamais lui) ;
 //  - si l'utilisateur écrit pendant un tour, le tour est ABANDONNÉ : un backend
@@ -27,16 +33,16 @@
 // État sur disque : le journal des tours, et rien d'autre. La garde anti-flot
 // se déduit du .jsonl de la conversation (les messages du moteur portent
 // `autonomous: true`), comme pour les messages spontanés.
-import { effectiveSettings, loadSettings } from '../config'
+import { effectiveSettings, loadSettings, saveSettings } from '../config'
 import { buildPayload, cappedTraceResult, runToolLoop, toolNamesOf } from '../api/chat'
-import { appendChatMessage, appendTurnLog, chatMtimeMs, getCharacter, readChat } from './storage'
-import { activeTarget } from './spontaneous'
+import { readUiPrefs } from '../api/ui'
+import { appendChatMessage, appendTurnLog, chatMtimeMs, getCharacter, listChats, readChat } from './storage'
 import { clearRunningTurn, declareRunningTurn } from './turnGate'
 import { streamChatCompletion } from '../llm/openai'
 import { createMemorySession } from '../tools/memoryTools'
 import { firstEmotionTag } from '../../shared/emotions'
 import { CodedError } from '../../shared/errorCodes'
-import type { ChatMessage, ToolTrace, TurnLogEntry } from '../../shared/types'
+import type { ChatMessage, Settings, ToolTrace, TurnLogEntry } from '../../shared/types'
 
 // Le minuteur est relu à chaque battement : un changement du réglage prend
 // effet en quelques secondes, sans rien relancer.
@@ -78,6 +84,42 @@ export type TurnOutcome =
 let running = false
 // Outils appelés par le dernier tour JOUÉ : pour sa ligne de console, rien d'autre.
 let lastToolCalls = 0
+
+/**
+ * Les réglages, après la reprise d'une config d'avant le côté autonome : les
+ * tours y étaient allumés pour le personnage AFFICHÉ, quel qu'il soit. La
+ * première fois, ce personnage devient LE personnage autonome — il ne suit plus
+ * l'écran. Sans personnage affiché (ou disparu), rien n'est adopté, et sans
+ * personnage autonome aucun tour ne se joue.
+ */
+export function adoptLegacyAutonomy(): Settings {
+  const settings = loadSettings()
+  if (!settings.autonomousEnabled || settings.autonomousCharacter !== '') return settings
+  const shown = readUiPrefs().activeCharacter
+  if (!shown || !getCharacter(shown)) return settings
+  console.log(`[autonomous] personnage autonome : ${shown} (repris du personnage affiché)`)
+  return saveSettings({ autonomousCharacter: shown })
+}
+
+/**
+ * La conversation du personnage autonome : la dernière ouverte pour lui
+ * (ui.json garde la conversation active de CHAQUE personnage), sinon la plus
+ * récemment modifiée. Indépendante du personnage affiché à l'écran.
+ */
+export function autonomousTarget(settings: Settings = loadSettings()): { characterId: string; chatId: string } | null {
+  const characterId = settings.autonomousCharacter
+  if (characterId === '' || !getCharacter(characterId)) return null
+  let chats: { id: string }[]
+  try {
+    chats = listChats(characterId) // la plus récente d'abord
+  } catch {
+    return null
+  }
+  if (chats.length === 0) return null
+  const remembered = readUiPrefs().activeChat?.[characterId]
+  const chatId = remembered && chats.some((c) => c.id === remembered) ? remembered : chats[0].id
+  return { characterId, chatId }
+}
 
 /** Le minuteur est-il écoulé depuis la fin du tour précédent ? */
 export function isDue(nowMs: number, lastEndMs: number, paceSeconds: number): boolean {
@@ -142,9 +184,9 @@ export function turnLine(outcome: TurnOutcome, toolCalls: number): string {
     case 'capped':
       return `pas de tour : ${MAX_UNANSWERED} messages restés sans réponse`
     case 'empty':
-      return 'pas de tour : la conversation active est vide'
+      return 'pas de tour : sa conversation est vide'
     case 'no-target':
-      return 'pas de tour : aucune conversation active'
+      return 'pas de tour : le personnage autonome n’a pas de conversation'
     default:
       return '' // 'off' et 'busy' ne se notent jamais
   }
@@ -164,9 +206,10 @@ interface Played {
  * au journal des tours, et le tour suivant retentera naturellement.
  */
 export async function runAutonomousTurn(): Promise<TurnOutcome> {
-  if (!loadSettings().autonomousEnabled) return 'off'
+  const settings = adoptLegacyAutonomy()
+  if (!settings.autonomousEnabled || settings.autonomousCharacter === '') return 'off'
   if (running) return 'busy'
-  const target = activeTarget()
+  const target = autonomousTarget(settings)
   if (!target) return 'no-target'
   const { characterId, chatId } = target
   const character = getCharacter(characterId)
@@ -331,12 +374,14 @@ export interface PaceState {
   /** Fin du tour précédent (ou moment où le réglage a été allumé), en ms. */
   lastEnd: number
   wasEnabled: boolean
+  /** Le personnage autonome du battement précédent : un autre personnage repart de zéro. */
+  character: string
   /** Issue du tour précédent — pour ne pas répéter la même ligne de console. */
   previous: TurnOutcome | null
 }
 
 export function newPaceState(nowMs: number): PaceState {
-  return { lastEnd: nowMs, wasEnabled: false, previous: null }
+  return { lastEnd: nowMs, wasEnabled: false, character: '', previous: null }
 }
 
 /**
@@ -346,18 +391,20 @@ export function newPaceState(nowMs: number): PaceState {
  * vérifiable sans attendre (tests).
  */
 export function beat(state: PaceState, now: () => number = Date.now): Promise<TurnOutcome> | null {
-  const settings = loadSettings()
-  if (!settings.autonomousEnabled) {
+  const settings = adoptLegacyAutonomy()
+  if (!settings.autonomousEnabled || settings.autonomousCharacter === '') {
     if (state.wasEnabled) console.log('[autonomous] éteint')
     state.wasEnabled = false
     return null
   }
-  if (!state.wasEnabled) {
-    // Tout juste allumé : le premier tour vient UN minuteur plus tard, pas tout de suite.
+  if (!state.wasEnabled || state.character !== settings.autonomousCharacter) {
+    // Tout juste allumé, ou un autre personnage passé du côté autonome : le
+    // premier tour vient UN minuteur plus tard, pas tout de suite.
     state.wasEnabled = true
+    state.character = settings.autonomousCharacter
     state.lastEnd = now()
     state.previous = null
-    console.log(`[autonomous] allumé : un tour toutes les ${settings.autonomousPaceSeconds} s`)
+    console.log(`[autonomous] allumé pour ${settings.autonomousCharacter} : un tour toutes les ${settings.autonomousPaceSeconds} s`)
     return null
   }
   // Le réglage est relu à chaque battement : changer le minuteur prend effet

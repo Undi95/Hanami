@@ -53,6 +53,9 @@ export const ErrorCodes = {
   uiTooLarge: 'uiTooLarge', // { maxKo }
   webBlocklistExpected: 'webBlocklistExpected',
   webBlocklistTooLarge: 'webBlocklistTooLarge', // { maxKo }
+  autonomousTaken: 'autonomousTaken', // { name }
+  autonomousNoCharacter: 'autonomousNoCharacter',
+  autonomousPaceInvalid: 'autonomousPaceInvalid', // { min, max }
   cardBodyRequired: 'cardBodyRequired',
   noReadableCard: 'noReadableCard',
   imageBodyRequired: 'imageBodyRequired',

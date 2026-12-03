@@ -1,8 +1,8 @@
 // Personnages : grille de sélection, création, édition (prompt système inclus), suppression.
 import { useEffect, useRef, useState } from 'react'
-import type { AnimationFamily, CharacterFull, CharacterLlm, CharacterMeta, GreetingMode, Settings } from '../../../shared/types'
+import type { AnimationFamily, AutonomyState, CharacterFull, CharacterLlm, CharacterMeta, GreetingMode, Settings } from '../../../shared/types'
 import * as api from '../api'
-import { translate, useI18n } from '../i18n'
+import { translate, useI18n, type Key, type Vars } from '../i18n'
 import { THEMES, THEME_LABELS } from '../themes'
 import Dialog from './Dialog'
 import Toggle from './Toggle'
@@ -17,6 +17,8 @@ interface Props {
   onUpdated: (c: CharacterFull) => void
   onDeleted: (id: string) => void
   onClose: () => void
+  /** Le côté autonome a changé (personnage, tours en marche, rythme) : l'App met ses réglages à jour. */
+  onAutonomyChanged: (a: AutonomyState) => void
   /**
    * La synthèse vocale est-elle disponible côté application (interrupteur des
    * Réglages allumé ET serveur renseigné) ? Le personnage garde son propre
@@ -220,6 +222,104 @@ async function fileToSquarePng(file: File): Promise<Blob> {
   }
 }
 
+// ── Le côté d'un personnage ─────────────────────────────────────────────────
+// Simple (on parle, il répond) ou autonome (il a ses tours à lui, dans sa
+// dernière conversation, même quand on parle à un autre). Un seul personnage à
+// la fois vit du côté autonome. Ces choix s'appliquent TOUT DE SUITE (comme la
+// photo), hors du formulaire et de son bouton Enregistrer.
+
+/** Rythmes proposés (secondes), dans les bornes du serveur : 10 s à 24 h. */
+const PACE_CHOICES = [30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600, 43200, 86400]
+
+function paceLabel(seconds: number, t: (key: Key, vars?: Vars) => string): string {
+  if (seconds % 3600 === 0) return t('paceHours', { n: seconds / 3600 })
+  if (seconds % 60 === 0) return t('paceMinutes', { n: seconds / 60 })
+  return t('paceSeconds', { n: seconds })
+}
+
+function SideBlock({
+  id,
+  name,
+  settings,
+  characters,
+  onChanged,
+}: {
+  id: string
+  name: string
+  settings: Settings | null
+  characters: CharacterMeta[]
+  onChanged: (a: AutonomyState) => void
+}) {
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const autonomousId = settings?.autonomousCharacter ?? ''
+  const here = autonomousId !== '' && autonomousId === id
+  const pace = settings?.autonomousPaceSeconds ?? 300
+  const shownName = name.trim() || id
+
+  const run = async (patch: Parameters<typeof api.putAutonomy>[0]): Promise<void> => {
+    setBusy(true)
+    setError('')
+    try {
+      onChanged(await api.putAutonomy(patch))
+    } catch (e) {
+      setError(api.errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const send = (): void => {
+    const other = autonomousId !== '' && autonomousId !== id ? characters.find((c) => c.id === autonomousId)?.name ?? autonomousId : ''
+    const text = (other ? t('sideConfirmReplace', { other }) + '\n\n' : '') + t('sideConfirmSend', { name: shownName, pace: paceLabel(pace, t) })
+    if (!window.confirm(text)) return
+    void run({ characterId: id, replace: other !== '' })
+  }
+  const back = (): void => {
+    if (!window.confirm(t('sideConfirmBack', { name: shownName }))) return
+    void run({ characterId: '' })
+  }
+  const paces: SelectOption[] = [...new Set([...PACE_CHOICES, pace])]
+    .sort((a, b) => a - b)
+    .map((s) => ({ value: String(s), label: paceLabel(s, t) }))
+
+  return (
+    <div className="field side-block">
+      <label>{t('sideTitle')}</label>
+      <div className="side-row">
+        <span className={`side-badge${here ? ' autonomous' : ''}`}>{t(here ? 'sideAutonomous' : 'sideSimple')}</span>
+        {here ? (
+          <button className="btn small" type="button" disabled={busy} onClick={back}>
+            {t('sideBackToSimple')}
+          </button>
+        ) : (
+          <button className="btn small primary" type="button" disabled={busy} onClick={send}>
+            {t('sideSendAutonomous')}
+          </button>
+        )}
+      </div>
+      <span className="hint">{t('sideSimpleHint', { name: shownName })}</span>
+      {here && (
+        <div className="side-settings">
+          <Toggle
+            label={t('sideTurnsRunning')}
+            sub={t('sideTurnsSub')}
+            checked={settings?.autonomousEnabled === true}
+            disabled={busy}
+            onChange={(v) => void run({ enabled: v })}
+          />
+          <div className="field">
+            <label htmlFor="side-pace">{t('sidePace')}</label>
+            <SelectMenu id="side-pace" value={String(pace)} options={paces} onChange={(v) => void run({ paceSeconds: Number(v) })} />
+            <span className="hint">{t('sidePaceHint')}</span>
+          </div>
+        </div>
+      )}
+      {error && <p className="msg-err">{error}</p>}
+    </div>
+  )
+}
+
 export default function CharactersDialog({
   characters,
   activeId,
@@ -228,6 +328,7 @@ export default function CharactersDialog({
   onUpdated,
   onDeleted,
   onClose,
+  onAutonomyChanged,
   ttsAvailable,
   snapshotAvatar,
   settings,
@@ -634,12 +735,20 @@ export default function CharactersDialog({
         characters.length === 0 ? (
           <p className="hint">{t('charactersEmpty')}</p>
         ) : (
-          <div className="char-grid">
-            {characters.map((c) => (
+          (() => {
+            // Les deux usages de Hanami, chacun sa section : le personnage
+            // autonome (un seul) d'abord, puis ceux du côté simple.
+            const autonomousId = settings?.autonomousCharacter ?? ''
+            const autonomous = characters.find((c) => c.id === autonomousId)
+            const simples = characters.filter((c) => c.id !== autonomousId)
+            const card = (c: CharacterMeta) => (
               <div key={c.id} className={`char-card${c.id === activeId ? ' active' : ''}`} onClick={() => { onSelect(c.id); onClose() }}>
                 {/* Cascade : photo → portrait de la card → initiale teintée. */}
                 <Thumb id={c.id} name={c.name} src={c.photo || c.portrait || ''} />
                 <span className="char-name">{c.name}</span>
+                {c.id === autonomousId && settings?.autonomousEnabled !== true && (
+                  <span className="char-side-note">{t('charactersAutonomousPaused')}</span>
+                )}
                 <div className="char-actions">
                   <button
                     className="btn small"
@@ -670,8 +779,16 @@ export default function CharactersDialog({
                   </button>
                 </div>
               </div>
-            ))}
-          </div>
+            )
+            return (
+              <>
+                <h4 className="char-section">{t('charactersSectionAutonomous')}</h4>
+                {autonomous ? <div className="char-grid">{card(autonomous)}</div> : <p className="hint">{t('charactersAutonomousEmpty')}</p>}
+                <h4 className="char-section">{t('charactersSectionSimple')}</h4>
+                {simples.length > 0 && <div className="char-grid">{simples.map(card)}</div>}
+              </>
+            )
+          })()
         )
       )}
 
@@ -681,6 +798,11 @@ export default function CharactersDialog({
             <label htmlFor="char-name">{t('name')}</label>
             <input id="char-name" type="text" value={form.name} onChange={(e) => set('name', e.target.value)} autoFocus />
           </div>
+          {/* Le côté (simple / autonome) : appliqué tout de suite, hors du
+              formulaire. Réservé à l'édition : il faut un personnage existant. */}
+          {view.kind === 'edit' && (
+            <SideBlock id={view.id} name={form.name} settings={settings} characters={characters} onChanged={onAutonomyChanged} />
+          )}
           <div className="grid-2">
             <div className="field">
               <label htmlFor="char-vrm">{t('vrmModel')}</label>

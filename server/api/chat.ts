@@ -388,9 +388,13 @@ export function buildPayload(
   const upto = meta.summary ? Math.min(meta.summaryUpto ?? 0, history.length) : 0
   if (meta.summary) injected += summaryBlock(meta.summary)
   if (meta.sceneNotes) injected += sceneNotesBlock(meta.sceneNotes)
-  // Tours autonomes ALLUMÉS seulement : éteints, rien de ce mode n'entre dans le
-  // prompt (le journal reste lisible dans l'inspecteur, il n'est plus injecté).
-  if (settings.autonomousEnabled) injected += turnLogBlock(readTurnLog(characterId, chatId))
+  // Le personnage du côté AUTONOME seulement (ses tours en marche ou en pause) :
+  // c'est par ce bloc qu'il se souvient de ce qu'il a fait de lui-même. Ramené
+  // du côté simple, rien de ce mode n'entre plus dans son prompt (le journal
+  // reste lisible dans l'inspecteur) ; les autres personnages n'en ont jamais.
+  if (settings.autonomousCharacter !== '' && settings.autonomousCharacter === characterId) {
+    injected += turnLogBlock(readTurnLog(characterId, chatId))
+  }
   if (settings.timeAwareness) {
     injected += timeBlock(history.length > 0 ? history[history.length - 1].ts : null)
   }

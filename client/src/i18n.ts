@@ -446,12 +446,6 @@ const FR = {
   spontaneousStart: 'Pas avant (heure)',
   spontaneousEnd: 'Pas après (heure)',
   sectionAutonomous: 'Tours autonomes',
-  autonomousEnabled: 'Le personnage a des tours à lui',
-  autonomousEnabledSub:
-    'Sur un minuteur, sans attendre un message : il peut agir avec ses outils, vous écrire, ou laisser passer son tour. Il s’arrête après trois messages restés sans réponse, et s’efface dès que vous écrivez. Remplace les messages spontanés tant qu’il est allumé.',
-  autonomousPace: 'Secondes entre deux tours',
-  autonomousPaceHint:
-    'De 10 à 86 400 (un jour). Compté de la fin d’un tour au début du suivant ; un changement prend effet en quelques secondes. Hors de ces bornes, la valeur revient à 300.',
   sectionMemoryTools: 'Mémoire & outils',
   memoryToggle: 'Mémoire',
   memoryToggleSub: 'Injecte le bloc mémoire dans le contexte et expose les outils mémoire.',
@@ -483,6 +477,38 @@ const FR = {
   webOpenToggle: 'Lecture de pages web',
   webOpenToggleSub:
     'Le personnage peut ouvrir une page Web et en lire le texte — pour suivre un résultat de recherche, ou une adresse que vous lui donnez. Seules les pages publiques s’ouvrent : les adresses de votre réseau local sont refusées.',
+  // ── Côté autonome (fiche du personnage) ──
+  sideTitle: 'Côté',
+  sideSimple: 'Simple',
+  sideAutonomous: 'Autonome',
+  sideSimpleHint:
+    'Côté simple : vous parlez, {name} répond. Côté autonome : {name} a ses propres tours — dans sa dernière conversation, même quand vous parlez à un autre personnage — pour agir avec ses outils, vous écrire, ou laisser passer son tour. Un seul personnage à la fois vit de ce côté.',
+  sideSendAutonomous: 'Envoyer vers le côté autonome',
+  sideBackToSimple: 'Ramener en simple',
+  sideConfirmSend:
+    'Envoyer {name} vers le côté autonome ?\n\nSes tours démarrent : toutes les {pace}, {name} peut agir de son propre chef dans sa dernière conversation, même quand vous parlez à un autre personnage. Dès que vous écrivez, la main vous revient.\n\nRestent : sa carte, son corps 3D, ses conversations, sa mémoire et son dossier de notes.',
+  sideConfirmReplace: '{other} vit déjà du côté autonome : ce personnage reviendra du côté simple, et ses tours s’arrêteront.',
+  sideConfirmBack: 'Ramener {name} du côté simple ?\n\nSes tours s’arrêtent ; rien d’autre ne change (carte, corps 3D, conversations, mémoire, dossier de notes).',
+  sideTurnsRunning: 'Ses tours : en marche',
+  sideTurnsSub: 'En pause : toujours du côté autonome, mais plus aucun tour. En marche : ses tours s’arrêtent d’eux-mêmes après trois messages restés sans réponse, jusqu’à votre retour.',
+  sidePace: 'Rythme de ses tours',
+  sidePaceHint: 'Le temps entre la fin d’un tour et le début du suivant.',
+  sideCreateHint: 'Le côté se choisit une fois le personnage créé.',
+  charactersSectionAutonomous: 'Autonome',
+  charactersSectionSimple: 'Simples',
+  charactersAutonomousEmpty: 'Aucun personnage pour l’instant — ouvrez la fiche d’un personnage pour l’envoyer de ce côté.',
+  charactersAutonomousPaused: 'en pause',
+  autonomyPillOn: 'autonome',
+  autonomyPillPaused: 'autonome · en pause',
+  autonomyPillTitle: 'Ce que {name} a fait pendant ses tours',
+  autonomousMovedHint:
+    'Les tours autonomes appartiennent maintenant à un personnage : ouvrez Personnages, puis la fiche du personnage, et choisissez « Envoyer vers le côté autonome ». C’est là que se règlent ses tours et leur rythme.',
+  autonomousMovedCurrent: 'Personnage autonome : {name} ({state}).',
+  autonomousStateOn: 'tours en marche',
+  autonomousStatePaused: 'tours en pause',
+  paceSeconds: '{n} s',
+  paceMinutes: '{n} min',
+  paceHours: '{n} h',
   webDoorTitle: 'La porte vers Internet',
   webDoorHelp:
     'Ces deux fonctions ouvrent au personnage une porte vers Internet, dans les deux sens. Ce qui sort : ses recherches et les adresses qu’il ouvre, y compris pendant ses tours autonomes, quand personne n’est devant l’écran. Ce qui entre : le texte des résultats et des pages, qu’il lit et qui peut l’influencer. La recherche passe par un moteur (DuckDuckGo sans installation, SearXNG recommandé, ou Tavily) ; lire une page n’en demande pas. Vous gardez la main : bloquez ci-dessous les sites qu’il ne doit jamais atteindre, et consultez le journal de tout ce qu’il a demandé.',
@@ -688,7 +714,7 @@ const FR = {
   turnsHintOn:
     'Ce que le personnage a fait pendant ses tours à lui dans cette conversation, le plus récent en haut. Il relit lui-même les derniers à chaque message (bloc « Your own turns » du prompt système) — sans les résultats de ses outils : ce qu’il veut retrouver, il doit le déposer en mémoire.',
   turnsHintOff:
-    'Ce que le personnage a fait pendant ses tours à lui dans cette conversation, le plus récent en haut. Les tours autonomes sont éteints : ce journal n’est plus ajouté au prompt.',
+    'Ce que le personnage a fait pendant ses tours à lui dans cette conversation, le plus récent en haut. Il est du côté simple : ce journal n’est plus ajouté au prompt.',
   turnsEmpty: 'Aucun tour ne s’est encore joué dans cette conversation.',
   turnSilent: 'a laissé passer',
   turnSpoke: 'a écrit un message',
@@ -740,6 +766,9 @@ const FR = {
   uiTooLarge: 'Réglages trop volumineux ({maxKo} Ko maximum)',
   webBlocklistExpected: 'Corps attendu : { text } (liste des hôtes bloqués)',
   webBlocklistTooLarge: 'Liste trop volumineuse ({maxKo} Ko maximum)',
+  autonomousTaken: '{name} vit déjà du côté autonome : un seul personnage à la fois.',
+  autonomousNoCharacter: 'Aucun personnage n’est du côté autonome.',
+  autonomousPaceInvalid: 'Rythme invalide : entre {min} et {max} secondes.',
   cardBodyRequired: 'Corps de requête requis (PNG ou .json de card)',
   noReadableCard:
     'Aucune character card lisible (PNG sans chunk chara/ccv3, ou .json qui n’est pas une card)',
@@ -1236,12 +1265,6 @@ const EN: Record<Key, string> = {
   spontaneousStart: 'Not before (hour)',
   spontaneousEnd: 'Not after (hour)',
   sectionAutonomous: 'Autonomous turns',
-  autonomousEnabled: 'The character has turns of their own',
-  autonomousEnabledSub:
-    'On a timer, without waiting for a message: they can act with their tools, write to you, or let the turn pass. They stop after three messages left unanswered, and step aside as soon as you write. Replaces spontaneous messages while it is on.',
-  autonomousPace: 'Seconds between two turns',
-  autonomousPaceHint:
-    'From 10 to 86,400 (one day). Counted from the end of a turn to the start of the next; a change takes effect within a few seconds. Outside these bounds, the value goes back to 300.',
   sectionMemoryTools: 'Memory & tools',
   memoryToggle: 'Memory',
   memoryToggleSub: 'Injects the memory block into the context and exposes the memory tools.',
@@ -1273,6 +1296,38 @@ const EN: Record<Key, string> = {
   webOpenToggle: 'Web page reading',
   webOpenToggleSub:
     'The character can open a Web page and read its text — to follow a search result, or an address you give them. Only public pages open: addresses on your local network are refused.',
+  // ── Autonomous side (character sheet) ──
+  sideTitle: 'Side',
+  sideSimple: 'Simple',
+  sideAutonomous: 'Autonomous',
+  sideSimpleHint:
+    'Simple side: you talk, {name} answers. Autonomous side: {name} has turns of their own — in their latest conversation, even while you talk to another character — to act with their tools, write to you, or let the turn pass. Only one character at a time lives on that side.',
+  sideSendAutonomous: 'Send to the autonomous side',
+  sideBackToSimple: 'Bring back to simple',
+  sideConfirmSend:
+    'Send {name} to the autonomous side?\n\nTheir turns start: every {pace}, {name} may act on their own in their latest conversation, even while you talk to another character. As soon as you write, control comes back to you.\n\nKept: their card, 3D body, conversations, memory and notes folder.',
+  sideConfirmReplace: '{other} already lives on the autonomous side: that character will go back to the simple side, and their turns will stop.',
+  sideConfirmBack: 'Bring {name} back to the simple side?\n\nTheir turns stop; nothing else changes (card, 3D body, conversations, memory, notes folder).',
+  sideTurnsRunning: 'Their turns: running',
+  sideTurnsSub: 'Paused: still on the autonomous side, but no more turns. Running: their turns stop by themselves after three messages left unanswered, until you come back.',
+  sidePace: 'Pace of their turns',
+  sidePaceHint: 'The time between the end of one turn and the start of the next.',
+  sideCreateHint: 'The side can be chosen once the character is created.',
+  charactersSectionAutonomous: 'Autonomous',
+  charactersSectionSimple: 'Simple',
+  charactersAutonomousEmpty: 'No character yet — open a character’s sheet to send it to this side.',
+  charactersAutonomousPaused: 'paused',
+  autonomyPillOn: 'autonomous',
+  autonomyPillPaused: 'autonomous · paused',
+  autonomyPillTitle: 'What {name} did during their turns',
+  autonomousMovedHint:
+    'Autonomous turns now belong to one character: open Characters, then that character’s sheet, and choose “Send to the autonomous side”. Their turns and their pace are set there.',
+  autonomousMovedCurrent: 'Autonomous character: {name} ({state}).',
+  autonomousStateOn: 'turns running',
+  autonomousStatePaused: 'turns paused',
+  paceSeconds: '{n} s',
+  paceMinutes: '{n} min',
+  paceHours: '{n} h',
   webDoorTitle: 'The door to the Internet',
   webDoorHelp:
     'These two functions open a door to the Internet for the character, both ways. What goes out: its searches and the addresses it opens, including during its autonomous turns, when nobody is at the screen. What comes in: the text of results and pages, which it reads and which can influence it. Search goes through an engine (DuckDuckGo with no setup, SearXNG recommended, or Tavily); reading a page needs none. You stay in control: block below the sites it must never reach, and check the log of everything it asked for.',
@@ -1466,7 +1521,7 @@ const EN: Record<Key, string> = {
   turnsHintOn:
     'What the character did during their own turns in this conversation, most recent first. They re-read the latest ones with every message (the “Your own turns” block of the system prompt) — without their tools’ results: what they want to find again must be saved to memory.',
   turnsHintOff:
-    'What the character did during their own turns in this conversation, most recent first. Autonomous turns are off: this log is no longer added to the prompt.',
+    'What the character did during their own turns in this conversation, most recent first. They are on the simple side: this log is no longer added to the prompt.',
   turnsEmpty: 'No turn has been played in this conversation yet.',
   turnSilent: 'let the turn pass',
   turnSpoke: 'wrote a message',
@@ -1514,6 +1569,9 @@ const EN: Record<Key, string> = {
   uiTooLarge: 'Settings too large (max {maxKo} KB)',
   webBlocklistExpected: 'Body expected: { text } (blocked hosts list)',
   webBlocklistTooLarge: 'List too large (max {maxKo} KB)',
+  autonomousTaken: '{name} already lives on the autonomous side: one character at a time.',
+  autonomousNoCharacter: 'No character is on the autonomous side.',
+  autonomousPaceInvalid: 'Invalid pace: between {min} and {max} seconds.',
   cardBodyRequired: 'Request body required (card PNG or .json)',
   noReadableCard: 'No readable character card (PNG without chara/ccv3 chunk, or .json that is not a card)',
   imageBodyRequired: 'Image request body required',
@@ -1690,6 +1748,9 @@ export const SERVER_ERROR_I18N: Record<ErrorCode, Key> = {
   uiTooLarge: 'uiTooLarge',
   webBlocklistExpected: 'webBlocklistExpected',
   webBlocklistTooLarge: 'webBlocklistTooLarge',
+  autonomousTaken: 'autonomousTaken',
+  autonomousNoCharacter: 'autonomousNoCharacter',
+  autonomousPaceInvalid: 'autonomousPaceInvalid',
   cardBodyRequired: 'cardBodyRequired',
   noReadableCard: 'noReadableCard',
   imageBodyRequired: 'imageBodyRequired',

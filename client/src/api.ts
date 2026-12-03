@@ -3,6 +3,7 @@
 // sur toutes les requêtes.
 import type {
   AnimationFamily,
+  AutonomyState,
   CharacterFull,
   CharacterLlm,
   CharacterMeta,
@@ -402,6 +403,20 @@ export function deleteChat(charId: string, chatId: string): Promise<{ ok: true }
 }
 
 // ── Tours autonomes ──────────────────────────────────────────────────────────
+
+/** Le côté autonome : quel personnage y vit (un seul ; '' = aucun), ses tours en marche ou non, leur rythme. */
+export function getAutonomy(): Promise<AutonomyState> {
+  return req('GET', '/api/autonomy')
+}
+
+/**
+ * Change le côté autonome. `characterId` : un id l'y envoie (tours en marche),
+ * '' ramène le personnage autonome du côté simple. `replace` : si un autre y vit
+ * déjà, il revient du côté simple (sinon refus autonomousTaken).
+ */
+export function putAutonomy(patch: { characterId?: string; enabled?: boolean; paceSeconds?: number; replace?: boolean }): Promise<AutonomyState> {
+  return req('PUT', '/api/autonomy', patch)
+}
 
 /**
  * Journal des tours autonomes d'une conversation : ses dernières entrées, de la

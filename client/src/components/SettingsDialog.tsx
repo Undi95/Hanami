@@ -2,7 +2,7 @@
 // Les secrets (clé API, mot de passe) ne sont jamais renvoyés par le serveur :
 // les champs démarrent vides ('' = conserver la valeur configurée) et le bouton
 // « Retirer » envoie la sentinelle CLEAR_SECRET.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type {
   CompactBasis,
@@ -101,8 +101,6 @@ interface FormState {
   spontaneousEnabled: boolean
   spontaneousStartHour: string
   spontaneousEndHour: string
-  autonomousEnabled: boolean
-  autonomousPaceSeconds: string
   // Collection des personas « Vous » : copie LOCALE éditée ici, posée en bloc à
   // l'enregistrement (le serveur reste la source de vérité, il normalise).
   userPersonas: UserPersona[]
@@ -154,8 +152,6 @@ function toForm(s: Settings): FormState {
     spontaneousEnabled: s.spontaneousEnabled,
     spontaneousStartHour: String(s.spontaneousStartHour),
     spontaneousEndHour: String(s.spontaneousEndHour),
-    autonomousEnabled: s.autonomousEnabled,
-    autonomousPaceSeconds: String(s.autonomousPaceSeconds),
     // Personas : copie locale (le formulaire réécrit des entrées, il ne doit
     // pas muter l'objet des réglages en état).
     userPersonas: (s.userPersonas ?? []).map((p) => ({ ...p })),
@@ -213,8 +209,8 @@ function fromForm(
     spontaneousEnabled: f.spontaneousEnabled,
     spontaneousStartHour: Math.round(num(f.spontaneousStartHour, base.spontaneousStartHour)),
     spontaneousEndHour: Math.round(num(f.spontaneousEndHour, base.spontaneousEndHour)),
-    autonomousEnabled: f.autonomousEnabled,
-    autonomousPaceSeconds: Math.round(num(f.autonomousPaceSeconds, base.autonomousPaceSeconds)),
+    // Le côté autonome (personnage, tours, rythme) se règle dans la fiche du
+    // personnage (/api/autonomy) : jamais envoyé d'ici.
     // Posées en bloc : le serveur normalise la paire (ids, bornes, max,
     // cohérence du défaut) et ne fait rien d'autre que les conserver.
     userPersonas: f.userPersonas,
@@ -487,6 +483,30 @@ search:
 `
 const SEARXNG_DOCKER_CMD =
   'docker run -d --name searxng -p 8888:8080 -v ./settings.yml:/etc/searxng/settings.yml searxng/searxng'
+
+/** Qui vit du côté autonome, et ses tours (rien si personne) — le nom est lu à l'ouverture des Réglages. */
+function AutonomousNow({ settings }: { settings: Settings }) {
+  const { t } = useI18n()
+  const [name, setName] = useState('')
+  const id = settings.autonomousCharacter
+  useEffect(() => {
+    if (!id) return
+    let alive = true
+    api
+      .listCharacters()
+      .then((list) => alive && setName(list.find((c) => c.id === id)?.name ?? ''))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [id])
+  if (!id || !name) return null
+  return (
+    <p className="hint">
+      {t('autonomousMovedCurrent', { name, state: t(settings.autonomousEnabled ? 'autonomousStateOn' : 'autonomousStatePaused') })}
+    </p>
+  )
+}
 
 /** Guide d'installation SearXNG — panneau à part (portail), ouvert depuis la section Recherche web. */
 function SearxngGuide({ onClose }: { onClose: () => void }) {
@@ -1281,29 +1301,11 @@ export default function SettingsDialog({
           )}
 
           <h3 className="section-title">{t('sectionAutonomous')}</h3>
-          <Toggle
-            label={t('autonomousEnabled')}
-            sub={t('autonomousEnabledSub')}
-            checked={form.autonomousEnabled}
-            onChange={(v) => set('autonomousEnabled', v)}
-          />
-          {form.autonomousEnabled && (
-            <>
-              <div className="field">
-                <label htmlFor="set-auto-pace">{t('autonomousPace')}</label>
-                <input
-                  id="set-auto-pace"
-                  type="number"
-                  step="1"
-                  min="10"
-                  max="86400"
-                  value={form.autonomousPaceSeconds}
-                  onChange={(e) => set('autonomousPaceSeconds', e.target.value)}
-                />
-              </div>
-              <span className="hint">{t('autonomousPaceHint')}</span>
-            </>
-          )}
+          {/* Les tours autonomes appartiennent à UN personnage (le côté
+              autonome) : ils se règlent dans sa fiche, plus ici. Ce rappel dit
+              où — et qui y vit, s'il y a quelqu'un. */}
+          <p className="hint">{t('autonomousMovedHint')}</p>
+          <AutonomousNow settings={settings} />
 
           <h3 className="section-title">{t('sectionMemoryTools')}</h3>
           <Toggle

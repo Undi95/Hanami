@@ -107,13 +107,17 @@ character, and doing it well. No macro language, no forty nested menus, no hidde
 - 💌 **Spontaneous messages** (opt-in): while you are away, the character writes on their own —
   after about 4 h, then 10 h, then 24 h, and finally, around 48 h, one understanding note before
   going quiet until you come back. Four messages in all, never outside the hour range you set.
-- ⏳ **Autonomous turns** (opt-in): on a timer you set (from 10 seconds to a day), the character
-  has turns of their own, without waiting for a message — they can use their tools, write to you,
-  or let the turn pass. You always come first: a turn in progress is dropped the moment you
-  write, and after three messages left unanswered they stay quiet until you come back. Every turn
-  leaves an entry in a log kept with the conversation (the *Turns* tab of the Inspector: what they
-  did, their reasoning, how the turn ended), which they re-read to remember what they did on
-  their own. Replaces spontaneous messages while it is on.
+- ⏳ **Two sides: simple and autonomous** (opt-in). Every character starts on the *simple* side:
+  you talk, they answer. From a character's sheet you can send ONE character at a time to the
+  *autonomous* side: on a timer you set (from 30 seconds to a day), they have turns of their own,
+  without waiting for a message — in their latest conversation, even while you talk to another
+  character — and can use their tools, write to you, or let the turn pass. You always come first:
+  a turn in progress is dropped the moment you write, and after three messages left unanswered
+  they stay quiet until you come back. Their turns can be paused, and bringing them back to the
+  simple side keeps everything (card, 3D body, conversations, memory, notes folder). Every turn
+  leaves an entry in a log kept with the conversation (the *Turns* tab of the Inspector, one click
+  away from the *autonomous* badge next to their name), which they re-read to remember what they
+  did on their own. The autonomous character gets no spontaneous messages; the others keep them.
 
 ### The avatar and the screen
 
@@ -258,7 +262,7 @@ Three tabs, one single form — switching tabs neither loses nor saves anything:
   environment, gesture animations, living scene).
 - **Model** — backend URL, API key, model, images (vision), temperature, max tokens, history
   length, model context size, model mode, automatic compaction.
-- **Features** — sense of time, thoughts, text-to-speech, spontaneous messages, autonomous turns,
+- **Features** — sense of time, thoughts, text-to-speech, spontaneous messages, where autonomous turns are set,
   memory, file tools, sandbox folder, web search, web page reading, access password, data backup
   and restore.
 
