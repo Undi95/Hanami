@@ -125,6 +125,16 @@ avec un personnage, bien. Pas de macros, pas de 40 menus, pas de magie cachée.
   l'Inspecteur, à un clic de la pastille *autonome* à côté de son nom), qu'il relit lui-même pour
   se souvenir de ce qu'il a fait. Le personnage autonome n'a pas de messages spontanés ; les
   autres les gardent.
+- 🎲 **Activités** (le menu *Activités*) : ce qu'on fait au-delà de la conversation. *À deux* : tu
+  les lances avec le personnage affiché. *En solo* : le personnage autonome les lance lui-même
+  pendant ses tours — seulement celles que tu autorises, une par une. Fournies : **Lire sur le
+  web** et **Tenir son journal** (en solo, dans son dossier de notes), et **Fusion**, un jeu de
+  tuiles à fusionner avec son plateau à l'écran — en solo (le plateau se masque ou se remet pour
+  le regarder jouer) ou à deux, un coup chacun. Hanami garde le jeu honnête : le plateau, les
+  tuiles neuves et les règles sont appliqués par l'app, jamais inventés par le modèle ; s'il ne
+  joue pas, un coup au hasard est joué pour lui, et c'est dit. **Crée les tiennes** depuis le
+  menu : un nom, qui la lance, les outils qu'elle demande, et ses règles en mots simples — un
+  fichier texte dans `data/activities/`, qui se modifie à la main ou se partage.
 
 ### L'avatar et l'écran
 

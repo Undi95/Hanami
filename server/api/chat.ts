@@ -35,6 +35,7 @@ import {
   webSearchToolDefs,
 } from '../tools/webSearchTools'
 import { WEB_OPEN_TOOL_NAMES, executeWebOpenTool, webOpenToolDefs } from '../tools/webPageTools'
+import { ACTIVITY_TOOL_NAMES, activityBlock, activityToolDefs, executeActivityTool } from '../lib/activities'
 import { yieldToUser } from '../lib/turnGate'
 import { firstEmotionTag } from '../../shared/emotions'
 import { CodedError, ErrorCodes, type ErrorCode, type ErrorParams } from '../../shared/errorCodes'
@@ -395,6 +396,9 @@ export function buildPayload(
   if (settings.autonomousCharacter !== '' && settings.autonomousCharacter === characterId) {
     injected += turnLogBlock(readTurnLog(characterId, chatId))
   }
+  // L'activité en cours (ses règles, l'état d'un jeu), ou celles que le
+  // personnage autonome peut lancer lui-même (server/lib/activities.ts).
+  injected += activityBlock(characterId, settings)
   if (settings.timeAwareness) {
     injected += timeBlock(history.length > 0 ? history[history.length - 1].ts : null)
   }
@@ -431,6 +435,7 @@ export function buildPayload(
           ...(settings.fileToolsEnabled ? fileToolDefs : []),
           ...(settings.webSearchEnabled ? webSearchToolDefs : []),
           ...(settings.webOpenEnabled ? webOpenToolDefs : []),
+          ...activityToolDefs(characterId, settings),
         ]
   const payload: BackendPayload = {
     messages,
@@ -684,6 +689,10 @@ async function executeTool(
   if ((WEB_OPEN_TOOL_NAMES as readonly string[]).includes(name)) {
     if (!settings.webOpenEnabled) throw new Error('web page reading is disabled in settings')
     return executeWebOpenTool(args, { who: characterId })
+  }
+  if ((ACTIVITY_TOOL_NAMES as readonly string[]).includes(name)) {
+    // Les activités jugent elles-mêmes ce qui est permis (autorisations, tour de jeu).
+    return executeActivityTool(characterId, settings, name, args)
   }
   throw new Error(`unknown tool: ${name}`)
 }

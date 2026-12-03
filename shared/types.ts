@@ -312,6 +312,66 @@ export interface WebAccessEntry {
   ms?: number // durée
 }
 
+// ── Activités (server/lib/activities.ts) ───────────────────────────────────
+
+/**
+ * « solo » : le personnage la lance LUI-MÊME (le personnage autonome, pendant
+ * ses tours), seulement si l'utilisateur l'y autorise ; « duo » : l'utilisateur
+ * la lance, et ils la font ensemble.
+ */
+export type ActivityMode = 'solo' | 'duo'
+/** Ce qu'une activité demande parmi les outils des Réglages. */
+export type ActivityNeed = 'webSearch' | 'webOpen' | 'files' | 'memory'
+/** Un visuel fourni par Hanami : 'fusion' = le plateau du jeu Fusion. */
+export type ActivityViewKind = 'fusion'
+
+export interface ActivityInfo {
+  id: string
+  name: string
+  description: string
+  modes: ActivityMode[]
+  needs: ActivityNeed[]
+  /** Fournie avec Hanami (non modifiable) ; sinon créée par l'utilisateur (data/activities/<id>.md). */
+  builtin: boolean
+  /** Le personnage autonome peut la lancer seul : l'interrupteur de l'utilisateur. */
+  soloAllowed: boolean
+  /** Ce qui manque dans les Réglages pour qu'elle marche ([] = rien). */
+  missing: ActivityNeed[]
+  view?: ActivityViewKind
+}
+
+export interface ActivityFull extends ActivityInfo {
+  /** Les règles, en mots simples : ce que le personnage lit pendant l'activité. */
+  rules: string
+}
+
+/** Une partie de Fusion telle que la montre le plateau. */
+export interface FusionView {
+  cells: number[]
+  score: number
+  moves: number
+  over: boolean
+  best: number
+  /** À deux : à qui de jouer. */
+  turn?: 'user' | 'model'
+  /** Le dernier coup ; `auto` : joué au hasard par Hanami, le modèle n'ayant pas joué. */
+  last?: { by: 'user' | 'model'; direction: 'up' | 'down' | 'left' | 'right'; auto?: true }
+}
+
+/** L'activité en cours d'un personnage (une à la fois). */
+export interface CurrentActivity {
+  id: string
+  name: string
+  mode: ActivityMode
+  /** Qui l'a lancée. */
+  by: 'user' | 'model'
+  startedAt: string
+  /** À deux : la conversation où elle se joue (ses commentaires y arrivent). */
+  chatId?: string
+  view?: ActivityViewKind
+  fusion?: FusionView
+}
+
 /**
  * Le côté autonome (GET/PUT /api/autonomy) : QUEL personnage y vit (un seul ;
  * '' = aucun), si ses tours sont en marche, et leur rythme.

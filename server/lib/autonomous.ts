@@ -38,6 +38,7 @@ import { buildPayload, cappedTraceResult, runToolLoop, toolNamesOf } from '../ap
 import { readUiPrefs } from '../api/ui'
 import { appendChatMessage, appendTurnLog, chatMtimeMs, getCharacter, listChats, readChat } from './storage'
 import { clearRunningTurn, declareRunningTurn } from './turnGate'
+import { currentActivity } from './activities'
 import { streamChatCompletion } from '../llm/openai'
 import { createMemorySession } from '../tools/memoryTools'
 import { firstEmotionTag } from '../../shared/emotions'
@@ -74,6 +75,7 @@ export type TurnOutcome =
   | 'no-target' // pas de conversation active (ou personnage, ou chat, disparu)
   | 'empty' // conversation vide : ouvrir n'est pas l'affaire de ce moteur
   | 'waiting-user' // le dernier message est de l'utilisateur : une réponse est due
+  | 'playing' // une activité à deux est en cours : il joue avec l'utilisateur, ses tours attendent
   | 'capped' // garde anti-flot atteinte
   | 'silent' // le personnage a laissé passer son tour
   | 'spoke' // il a écrit : message ajouté, marqué `autonomous`
@@ -181,6 +183,8 @@ export function turnLine(outcome: TurnOutcome, toolCalls: number): string {
       return `tour en erreur${tools}`
     case 'waiting-user':
       return "pas de tour : une réponse est due à l'utilisateur"
+    case 'playing':
+      return "pas de tour : une activité à deux est en cours avec l'utilisateur"
     case 'capped':
       return `pas de tour : ${MAX_UNANSWERED} messages restés sans réponse`
     case 'empty':
@@ -214,6 +218,8 @@ export async function runAutonomousTurn(): Promise<TurnOutcome> {
   const { characterId, chatId } = target
   const character = getCharacter(characterId)
   if (!character) return 'no-target'
+  // Il fait une activité À DEUX avec l'utilisateur : ses tours à lui attendent la fin de la partie.
+  if (currentActivity(characterId)?.mode === 'duo') return 'playing'
 
   let before: ChatMessage[]
   try {

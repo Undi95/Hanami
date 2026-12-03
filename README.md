@@ -118,6 +118,16 @@ character, and doing it well. No macro language, no forty nested menus, no hidde
   leaves an entry in a log kept with the conversation (the *Turns* tab of the Inspector, one click
   away from the *autonomous* badge next to their name), which they re-read to remember what they
   did on their own. The autonomous character gets no spontaneous messages; the others keep them.
+- 🎲 **Activities** (the *Activities* menu): things to do beyond talking. *Together*: you start them
+  with the character on screen. *Solo*: the autonomous character starts them on their own during
+  their turns — only those you allow, one by one. Included: **Reading the web** and **Keeping a
+  journal** (solo, in their notes folder), and **Fusion**, a tile-merging game with its own board
+  on screen — played solo (the board can be hidden or shown to watch them play) or together, one
+  move each. Hanami keeps the game honest: the board, the new tiles and the rules are applied by
+  the app, not made up by the model, and if the model does not play, a random move is made for it
+  and marked as such. **Make your own** from the menu: a name, who starts it, the tools it needs,
+  and its rules in plain words — a text file in `data/activities/` that can be edited by hand or
+  shared.
 
 ### The avatar and the screen
 

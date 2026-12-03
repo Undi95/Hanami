@@ -56,6 +56,16 @@ export const ErrorCodes = {
   autonomousTaken: 'autonomousTaken', // { name }
   autonomousNoCharacter: 'autonomousNoCharacter',
   autonomousPaceInvalid: 'autonomousPaceInvalid', // { min, max }
+  activityNotFound: 'activityNotFound', // { id }
+  activityBuiltin: 'activityBuiltin',
+  activityModeInvalid: 'activityModeInvalid',
+  activityNotAllowed: 'activityNotAllowed',
+  activityBusy: 'activityBusy',
+  activityMissingTools: 'activityMissingTools',
+  activityNone: 'activityNone',
+  activityNotYourTurn: 'activityNotYourTurn',
+  activityInvalid: 'activityInvalid',
+  activityMoveBlocked: 'activityMoveBlocked',
   cardBodyRequired: 'cardBodyRequired',
   noReadableCard: 'noReadableCard',
   imageBodyRequired: 'imageBodyRequired',

@@ -55,6 +55,8 @@ import ChatsDialog from './components/ChatsDialog'
 import ImportDialog from './components/ImportDialog'
 import MemoryDialog from './components/MemoryDialog'
 import PromptInspector from './components/PromptInspector'
+import ActivitiesDialog from './components/ActivitiesDialog'
+import ActivityPanel from './components/ActivityPanel'
 
 // Personnage/conversation actifs, mode visual novel, cadrages caméra : toutes
 // ces préférences vivent côté serveur (data/ui.json) via prefs.ts — l'utilisateur
@@ -241,6 +243,11 @@ function AppInner() {
   // Onglet d'ouverture de l'Inspecteur : 'system' par la barre du haut, 'scene'
   // quand on vient de la liste des conversations chercher ses notes de scène.
   const [inspectorTab, setInspectorTab] = useState<'system' | 'scene' | 'turns'>('system')
+  // Activités : `activitySignal` relit le plateau quand le menu lance ou termine
+  // une activité ; `activityTick` relit la conversation quand le personnage vient
+  // de jouer (ses quelques mots ont pu y arriver).
+  const [activitySignal, setActivitySignal] = useState(0)
+  const [activityTick, setActivityTick] = useState(0)
   // Loupe de la TopBar : un compteur, incrémenté à chaque clic, que MessageList
   // observe pour ouvrir (ou refermer) sa barre de recherche. Le Ctrl+F, lui, reste
   // entièrement géré dans MessageList.
@@ -1151,6 +1158,8 @@ function AppInner() {
       softRefresh()
     }
     document.addEventListener('visibilitychange', onVisible)
+    // Le personnage vient de jouer son coup : contrôle léger du fil, tout de suite.
+    if (activityTick > 0) softRefresh(true)
     window.addEventListener('focus', onVisible)
     let pulse: number | undefined
     if (autonomousOn && character && chatMeta) {
@@ -1181,7 +1190,7 @@ function AppInner() {
       window.removeEventListener('focus', onVisible)
       if (pulse !== undefined) window.clearInterval(pulse)
     }
-  }, [character, chatMeta, streaming, compacting, autonomousOn])
+  }, [character, chatMeta, streaming, compacting, autonomousOn, activityTick])
 
   // ── Mode visual novel ────────────────────────────────────────────────────
 
@@ -2379,6 +2388,14 @@ function AppInner() {
         />
       </div>
 
+      {/* Le plateau d'une activité qui a un visuel (Fusion) : à deux, on y joue ;
+          en solo, on regarde le personnage jouer — ou on le masque. */}
+      <ActivityPanel
+        character={character}
+        signal={activitySignal}
+        onTheirMove={() => setActivityTick((n) => n + 1)}
+      />
+
       {dialog === 'settings' && settings && (
         <SettingsDialog
           settings={settings}
@@ -2495,6 +2512,15 @@ function AppInner() {
           // null tant que le chargement du boot n'est pas revenu.
           settings={settings}
           onClose={() => setDialog(null)}
+        />
+      )}
+
+      {dialog === 'activities' && (
+        <ActivitiesDialog
+          character={character}
+          chatId={chatMeta?.id ?? null}
+          onClose={() => setDialog(null)}
+          onCurrentChanged={() => setActivitySignal((n) => n + 1)}
         />
       )}
 

@@ -18,6 +18,7 @@
     "test:file-tools": "tsx scripts/test-file-tools.ts",
     "test:impersonate": "tsx scripts/test-impersonate.ts",
     "test:backend": "tsx scripts/test-backend-compat.ts",
+    "test:activities": "tsx scripts/test-activities.ts",
     "env:scene": "tsx scripts/env-scene.ts"
   },
   "dependencies": {

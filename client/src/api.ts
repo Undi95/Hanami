@@ -2,8 +2,13 @@
 // Le token de session (opaque, émis par /api/login) est envoyé en Authorization
 // sur toutes les requêtes.
 import type {
+  ActivityFull,
+  ActivityInfo,
+  ActivityMode,
+  ActivityNeed,
   AnimationFamily,
   AutonomyState,
+  CurrentActivity,
   CharacterFull,
   CharacterLlm,
   CharacterMeta,
@@ -400,6 +405,60 @@ export function forkChat(charId: string, chatId: string, title?: string): Promis
 
 export function deleteChat(charId: string, chatId: string): Promise<{ ok: true }> {
   return req('DELETE', `/api/characters/${encodeURIComponent(charId)}/chats/${encodeURIComponent(chatId)}`)
+}
+
+// ── Activités ────────────────────────────────────────────────────────────────
+
+export interface ActivityInput {
+  name: string
+  description: string
+  modes: ActivityMode[]
+  needs: ActivityNeed[]
+  rules: string
+}
+
+export function listActivities(): Promise<{ activities: ActivityInfo[] }> {
+  return req('GET', '/api/activities')
+}
+
+export function getActivity(id: string): Promise<ActivityFull> {
+  return req('GET', `/api/activities/${encodeURIComponent(id)}`)
+}
+
+export function createActivity(input: ActivityInput): Promise<ActivityFull> {
+  return req('POST', '/api/activities', input)
+}
+
+export function updateActivity(id: string, input: ActivityInput): Promise<ActivityFull> {
+  return req('PUT', `/api/activities/${encodeURIComponent(id)}`, input)
+}
+
+export function removeActivity(id: string): Promise<{ ok: true }> {
+  return req('DELETE', `/api/activities/${encodeURIComponent(id)}`)
+}
+
+/** Le personnage autonome peut-il lancer cette activité seul ? */
+export function setActivitySolo(id: string, allowed: boolean): Promise<ActivityFull> {
+  return req('PUT', `/api/activities/${encodeURIComponent(id)}/solo`, { allowed })
+}
+
+/** L'activité en cours d'un personnage ; `playing` : il est en train de jouer son coup. */
+export function getCurrentActivity(charId: string): Promise<{ current: CurrentActivity | null; playing: boolean }> {
+  return req('GET', `/api/characters/${encodeURIComponent(charId)}/activity`)
+}
+
+/** Lance une activité à deux avec ce personnage, dans cette conversation. */
+export function startActivity(charId: string, activityId: string, chatId: string): Promise<CurrentActivity> {
+  return req('POST', `/api/characters/${encodeURIComponent(charId)}/activity`, { activityId, chatId })
+}
+
+export function stopActivity(charId: string): Promise<{ ok: true }> {
+  return req('DELETE', `/api/characters/${encodeURIComponent(charId)}/activity`)
+}
+
+/** Le coup de l'utilisateur (Fusion à deux) ; celui du personnage suit, côté serveur. */
+export function activityMove(charId: string, direction: 'up' | 'down' | 'left' | 'right'): Promise<{ current: CurrentActivity | null; playing: boolean }> {
+  return req('POST', `/api/characters/${encodeURIComponent(charId)}/activity/move`, { direction })
 }
 
 // ── Tours autonomes ──────────────────────────────────────────────────────────

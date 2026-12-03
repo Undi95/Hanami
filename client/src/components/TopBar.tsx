@@ -1,7 +1,7 @@
 // Barre compacte : nom du personnage actif + boutons icônes vers les dialogs.
 import { useI18n } from '../i18n'
 
-export type DialogKind = 'chats' | 'characters' | 'memory' | 'import' | 'inspector' | 'settings'
+export type DialogKind = 'chats' | 'characters' | 'memory' | 'activities' | 'import' | 'inspector' | 'settings'
 
 interface Props {
   characterName: string
@@ -102,6 +102,18 @@ export default function TopBar({
       title: t('memory'),
       disabled: !hasCharacter,
       icon: <Icon d="M5 19.5V6a2 2 0 012-2h12v14H7a1.8 1.8 0 000 3.6h12M8 8h7M8 11.5h5" />,
+    },
+    {
+      // Activités : quatre tuiles, dont une pleine — un jeu, un passe-temps.
+      kind: 'activities',
+      title: t('activities'),
+      disabled: false,
+      icon: (
+        <Icon
+          d="M4.5 4.5h6.5v6.5H4.5zM13 4.5h6.5v6.5H13zM4.5 13h6.5v6.5H4.5z"
+          extra={<rect x="13" y="13" width="6.5" height="6.5" rx="1" fill="currentColor" stroke="none" />}
+        />
+      ),
     },
     {
       kind: 'import',

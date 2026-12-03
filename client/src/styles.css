@@ -3544,6 +3544,187 @@ a.credit-link {
   margin-top: 8px;
 }
 
+/* Le menu Activités : une ligne par activité, son nom, ce qu'elle demande, et
+   son action (lancer à deux, ou l'interrupteur « autorisée en solo »). */
+.activity-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.activity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.activity-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.activity-name {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.activity-own {
+  margin-left: 8px;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  padding: 0 7px;
+}
+
+.activity-missing {
+  color: var(--danger);
+}
+
+.activity-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.activity-current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+/* Le plateau d'une activité (Fusion), posé sur la scène, à gauche. Les tuiles
+   prennent la couleur du thème de l'app, plus soutenue à mesure qu'elles montent. */
+.activity-panel {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 40;
+  width: min(300px, calc(100vw - 32px));
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--panel-strong, rgba(28, 22, 42, 0.94));
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.activity-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.activity-panel-head .hint {
+  flex: 1 1 auto;
+  font-size: 11px;
+}
+
+.fusion-board {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  outline: none;
+}
+
+.fusion-board.my-turn:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.fusion-tile {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  transition: background 0.12s ease;
+}
+
+.fusion-tile.v2 { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.fusion-tile.v4 { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.fusion-tile.v8 { background: color-mix(in srgb, var(--accent) 32%, transparent); }
+.fusion-tile.v16 { background: color-mix(in srgb, var(--accent) 42%, transparent); }
+.fusion-tile.v32 { background: color-mix(in srgb, var(--accent) 52%, transparent); }
+.fusion-tile.v64 { background: color-mix(in srgb, var(--accent) 62%, transparent); }
+.fusion-tile.v128 { background: color-mix(in srgb, var(--accent) 72%, transparent); font-size: 16px; }
+.fusion-tile.v256 { background: color-mix(in srgb, var(--accent) 80%, transparent); font-size: 16px; }
+.fusion-tile.v512 { background: color-mix(in srgb, var(--accent) 88%, transparent); font-size: 16px; }
+.fusion-tile.v1024,
+.fusion-tile.v2048 {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+}
+
+.fusion-status {
+  margin: 8px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fusion-pad {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+
+.fusion-pad .btn.small {
+  min-width: 40px;
+  font-size: 16px;
+}
+
+.activity-panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.activity-reopen {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 40;
+  font: inherit;
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
 /* Journal des tours autonomes (onglet « Tours » de l'inspecteur) : une entrée
    par tour, la plus récente en haut. Même sobriété que les pensées et les
    résultats d'outils du fil, dont elle reprend les blocs repliables. */
