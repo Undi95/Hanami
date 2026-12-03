@@ -11,7 +11,7 @@ import { adoptLegacyAutonomy } from './autonomous'
 import { buildPayload } from '../api/chat'
 import { appendChatMessage, getCharacter, readChat } from './storage'
 import { streamChatCompletion } from '../llm/openai'
-import { firstEmotionTag } from '../../shared/emotions'
+import { emotionOfReply } from './emotionReading'
 import type { ChatMessage, Settings } from '../../shared/types'
 
 const HOUR_MS = 3600 * 1000
@@ -159,6 +159,9 @@ export async function runSpontaneousTick(): Promise<void> {
       console.warn('[spontaneous] réponse vide du backend — nouvel essai au prochain tick')
       return
     }
+    // Son émotion (étiquette, ou lecture après coup selon l'option du
+    // personnage) — AVANT le contrôle du fil : rien ne s'intercale ensuite.
+    const emotion = await emotionOfReply(character, effective, text)
     // La génération a duré : l'utilisateur a pu revenir (ou le fil bouger)
     // entre-temps. On ne colle jamais un message spontané derrière un message
     // arrivé depuis — le personnage a « raté le coche », tant pis.
@@ -177,8 +180,6 @@ export async function runSpontaneousTick(): Promise<void> {
       ts: new Date().toISOString(),
       spontaneous: true,
     }
-    // Même détection qu'à la fin d'une réponse normale (shared/emotions.ts).
-    const emotion = firstEmotionTag(text)
     if (emotion) msg.emotion = emotion
     appendChatMessage(characterId, chatId, msg)
   } catch (e) {

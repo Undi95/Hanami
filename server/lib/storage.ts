@@ -158,6 +158,9 @@ function normalizeMeta(raw: CharacterMeta, id: string): CharacterMeta {
   // la clé vide ou mal typée disparaît (le modèle global des Réglages s'applique).
   if (typeof raw.ttsModel === 'string' && raw.ttsModel.trim()) meta.ttsModel = raw.ttsModel.trim()
   else delete meta.ttsModel
+  // Émotions lues après coup : seul `true` survit (absent = les étiquettes).
+  if (raw.emotionsAfter === true) meta.emotionsAfter = true
+  else delete meta.emotionsAfter
   return meta
 }
 
@@ -201,6 +204,16 @@ export interface CreateCharacterInput {
   ttsModel?: string
   llm?: CharacterLlm
   userPersona?: string
+  emotionsAfter?: boolean
+}
+
+/**
+ * Émotions lues après coup : la clé n'est écrite que VRAIE. `value` : ce que
+ * demande l'appelant (booléen strict) ; `undefined` = garder `current`.
+ */
+function emotionsAfterField(value: unknown, current?: true): Partial<CharacterMeta> {
+  const on = value === undefined ? current === true : value === true
+  return on ? { emotionsAfter: true } : {}
 }
 
 /** Thème par personnage : clé écrite seulement quand elle porte une valeur. */
@@ -330,6 +343,7 @@ export function createCharacter(input: CreateCharacterInput): CharacterFull {
     ...ttsFields(input.ttsEnabled, input.ttsVoice, input.ttsModel),
     ...llmField(input.llm),
     ...userPersonaField(input.userPersona),
+    ...emotionsAfterField(input.emotionsAfter),
     createdAt: new Date().toISOString(),
   }
   fs.writeFileSync(path.join(dir, 'character.json'), JSON.stringify(meta, null, 2))
@@ -386,6 +400,10 @@ export function updateCharacter(id: string, patch: Partial<CharacterFull>): Char
     ...(patch.userPersona !== undefined
       ? userPersonaField(patch.userPersona)
       : userPersonaField(current.userPersona)),
+    // Émotions lues après coup : LE MÊME PIÈGE — meta est reconstruit clé par
+    // clé, un oubli éteindrait l'option à la première édition. Booléen strict ;
+    // absent du patch = inchangé.
+    ...emotionsAfterField((patch as { emotionsAfter?: unknown }).emotionsAfter, current.emotionsAfter),
     createdAt: current.createdAt,
   }
   fs.writeFileSync(path.join(dir, 'character.json'), JSON.stringify(meta, null, 2))

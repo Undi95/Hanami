@@ -41,7 +41,7 @@ import { clearRunningTurn, declareRunningTurn } from './turnGate'
 import { currentActivity } from './activities'
 import { streamChatCompletion } from '../llm/openai'
 import { createMemorySession } from '../tools/memoryTools'
-import { firstEmotionTag } from '../../shared/emotions'
+import { emotionOfReply } from './emotionReading'
 import { CodedError } from '../../shared/errorCodes'
 import type { ChatMessage, Settings, ToolTrace, TurnLogEntry } from '../../shared/types'
 
@@ -307,6 +307,9 @@ export async function runAutonomousTurn(): Promise<TurnOutcome> {
     const thinking = thinkingSoFar()
     const text = result.content.trim()
     if (isSilence(text)) return { outcome: 'silent', thinking }
+    // Son émotion (étiquette, ou lecture après coup selon l'option du
+    // personnage) — AVANT le contrôle du fil : rien ne s'intercale ensuite.
+    const emotion = await emotionOfReply(character, effective, text)
 
     // Le tour a duré : on ne colle jamais un message autonome derrière un
     // message arrivé entre-temps.
@@ -322,8 +325,6 @@ export async function runAutonomousTurn(): Promise<TurnOutcome> {
     }
 
     const msg: ChatMessage = { role: 'assistant', content: text, ts: new Date().toISOString(), autonomous: true }
-    // Même détection qu'à la fin d'une réponse normale (shared/emotions.ts).
-    const emotion = firstEmotionTag(text)
     if (emotion) msg.emotion = emotion
     if (thinking) msg.thinking = thinking
     if (traces.length > 0) msg.tools = traces

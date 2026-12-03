@@ -51,11 +51,13 @@ import type {
   ChatEvent,
   ChatMessage,
   ContextInfo,
+  Emotion,
   MessageVariant,
   Settings,
   ToolTrace,
   TurnLogEntry,
 } from '../../shared/types'
+import { emotionOfReply } from '../lib/emotionReading'
 
 export const chatRouter = Router()
 
@@ -405,7 +407,8 @@ export function buildPayload(
   // Gestes : seulement si un corps 3D existe pour les jouer, et pas en mode
   // simple — les petits modèles oublient déjà le tag d'émotion, une seconde
   // consigne de balisage leur coûterait plus qu'elle n'apporte.
-  if (character.vrm && settings.modelMode !== 'simple') injected += gestureBlock()
+  // Émotions lues après coup : on ne lui demande ni étiquettes ni gestes.
+  if (character.vrm && settings.modelMode !== 'simple' && character.emotionsAfter !== true) injected += gestureBlock()
   // Macros résolues sur TOUT ce qui part : le texte système (prompt du
   // personnage ET blocs ajoutés — une note de scène peut dire « {{char}} »),
   // l'historique et le message courant. `characterPrompt` reste brut plus bas :
@@ -567,8 +570,12 @@ function buildImpersonatePayload(
   }
 }
 
-function toAssistantMessage(text: string, thinking?: string): ChatMessage {
-  const emotion = firstEmotionTag(text)
+/**
+ * Le message d'une réponse. `readEmotion` : l'émotion lue après coup (option du
+ * personnage), qui ne sert que si la réponse ne porte pas d'étiquette.
+ */
+function toAssistantMessage(text: string, thinking?: string, readEmotion?: Emotion | null): ChatMessage {
+  const emotion = firstEmotionTag(text) ?? readEmotion ?? null
   const msg: ChatMessage = { role: 'assistant', content: text, ts: new Date().toISOString() }
   if (emotion) msg.emotion = emotion
   if (thinking) msg.thinking = thinking
@@ -1061,6 +1068,9 @@ async function handleChat(req: Request, res: Response): Promise<void> {
   // écraser le dernier venu perdrait SON texte. Fil bougé → la continuation
   // est AJOUTÉE en message à part : rien d'écrasé, rien de perdu, et le `done`
   // renvoie ce qui est réellement sur le disque.
+  // L'émotion lue après coup (option du personnage), posée juste avant la
+  // sauvegarde d'une réponse complète ; null ailleurs (interruption, erreur).
+  let afterEmotion: Emotion | null = null
   const persistAssistant = (): ChatMessage => {
     if (mode === 'impersonate') {
       // Jamais écrit sur le disque : impersonate ne fait qu'écrire dans le
@@ -1073,7 +1083,7 @@ async function handleChat(req: Request, res: Response): Promise<void> {
       const base = continueBase
       const joiner = base.content.endsWith('\n') || assistantText.startsWith('\n') ? '' : ' '
       let merged: ChatMessage = { ...base, content: base.content + joiner + assistantText }
-      const mergedEmotion = firstEmotionTag(merged.content)
+      const mergedEmotion = firstEmotionTag(merged.content) ?? afterEmotion
       if (mergedEmotion) merged.emotion = mergedEmotion
       if (assistantThinking) {
         merged.thinking = base.thinking ? base.thinking + '\n\n' + assistantThinking : assistantThinking
@@ -1096,14 +1106,14 @@ async function handleChat(req: Request, res: Response): Promise<void> {
           msgs[msgs.length - 1] = continued
           return msgs
         }
-        saved = toAssistantMessage(assistantText, assistantThinking)
+        saved = toAssistantMessage(assistantText, assistantThinking, afterEmotion)
         if (toolTraces.length > 0) saved.tools = [...toolTraces]
         msgs.push(saved)
         return msgs
       })
       return saved
     }
-    const message = toAssistantMessage(assistantText, assistantThinking)
+    const message = toAssistantMessage(assistantText, assistantThinking, afterEmotion)
     if (toolTraces.length > 0) message.tools = [...toolTraces]
     // Régénération : la nouvelle réponse rejoint les précédentes DANS le message,
     // et devient celle qui est affichée. Comme pour la continuation, l'IDENTITÉ
@@ -1182,6 +1192,14 @@ async function handleChat(req: Request, res: Response): Promise<void> {
       return
     }
 
+    // Émotions lues après coup (option du personnage) : la question part à part,
+    // AVANT la sauvegarde, pour que le message porte son émotion (une étiquette
+    // qu'il aurait écrite quand même reste prioritaire). Une continuation est
+    // jugée sur le message entier.
+    if (mode !== 'impersonate' && character.emotionsAfter === true) {
+      const judged = mode === 'continue' && continueBase ? `${continueBase.content} ${assistantText}` : assistantText
+      afterEmotion = await emotionOfReply(character, settings, judged)
+    }
     // Contenu INTÉGRAL, tel que généré (le tag d'émotion reste dans le texte).
     const message = persistAssistant()
     // Jauge de contexte : usage réel du backend quand il le fournit, sinon
@@ -1566,11 +1584,15 @@ chatRouter.put('/api/chat/message', (req, res) => {
     return
   }
   let updated: ChatMessage | null = null
+  // Émotions lues après coup : un message retouché à la main garde l'émotion lue
+  // (on ne repose pas la question pour une correction), sauf étiquette écrite.
+  const keepRead = getCharacter(characterId)?.emotionsAfter === true
   rewriteChatMessages(characterId, chatId, (msgs) => {
+    const before = msgs[index].emotion
     const msg: ChatMessage = { ...pruneVariants(msgs[index]), content }
     if (msg.role === 'assistant') {
       delete msg.emotion
-      const emotion = firstEmotionTag(content)
+      const emotion = firstEmotionTag(content) ?? (keepRead ? before : undefined)
       if (emotion) msg.emotion = emotion
     }
     msgs[index] = msg

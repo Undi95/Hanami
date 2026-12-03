@@ -12,7 +12,7 @@ import { legalMoves, type Rng } from './fusion'
 import { isSilence } from './autonomous'
 import { streamChatCompletion } from '../llm/openai'
 import { createMemorySession } from '../tools/memoryTools'
-import { firstEmotionTag } from '../../shared/emotions'
+import { emotionOfReply } from './emotionReading'
 import type { ChatMessage } from '../../shared/types'
 
 // Consigne envoyée dans le payload et JAMAIS sauvegardée dans le chat — même
@@ -83,7 +83,8 @@ export async function playModelMove(characterId: string, rng: Rng = Math.random)
     if (chatId && comment && !isSilence(comment)) {
       try {
         const msg: ChatMessage = { role: 'assistant', content: comment, ts: new Date().toISOString() }
-        const emotion = firstEmotionTag(comment)
+        // Étiquette, ou lecture après coup selon l'option du personnage.
+        const emotion = await emotionOfReply(character, effectiveSettings(character), comment)
         if (emotion) msg.emotion = emotion
         appendChatMessage(characterId, chatId, msg)
       } catch {

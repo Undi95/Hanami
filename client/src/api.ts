@@ -263,6 +263,8 @@ export function createCharacter(input: {
   llm?: CharacterLlm
   /** Persona utilisateur épinglée (id de la collection des Réglages) : absent = la persona par défaut. */
   userPersona?: string
+  /** Émotions lues après coup : absent = les étiquettes, comme avant. */
+  emotionsAfter?: true
   /** Absent = prompt par défaut écrit par le serveur (à partir du nom). */
   systemPrompt?: string
 }): Promise<CharacterFull> {
@@ -282,7 +284,8 @@ export function updateCharacter(
   // Omit d'abord : une intersection `Partial<CharacterFull> & { llm?: … | null }`
   // rétrécirait le type de `llm` à l'intersection des deux déclarations
   // (et `null` en sortirait exclu).
-  patch: Partial<Omit<CharacterFull, 'llm'>> & { llm?: CharacterLlm | null },
+  // `emotionsAfter: false` éteint l'option (le serveur retire la clé).
+  patch: Partial<Omit<CharacterFull, 'llm' | 'emotionsAfter'>> & { llm?: CharacterLlm | null; emotionsAfter?: boolean },
 ): Promise<CharacterFull> {
   return req('PUT', `/api/characters/${encodeURIComponent(id)}`, patch)
 }

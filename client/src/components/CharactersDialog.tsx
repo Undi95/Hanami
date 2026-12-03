@@ -8,6 +8,7 @@ import Dialog from './Dialog'
 import Toggle from './Toggle'
 import VoicePicker from './VoicePicker'
 import SelectMenu, { type SelectOption } from './SelectMenu'
+import { emotionTagRe } from '../../../shared/emotions'
 
 interface Props {
   characters: CharacterMeta[]
@@ -62,6 +63,8 @@ interface FormState {
   ttsModel: string
   // Persona utilisateur épinglée : '' = la persona par défaut des Réglages.
   userPersona: string
+  // Émotions lues après coup : ni étiquettes ni gestes demandés au personnage.
+  emotionsAfter: boolean
   // Overrides de génération : chaînes de formulaire, '' = réglage global
   // (le filigrane du champ affiche la valeur d'origine).
   llmModel: string
@@ -94,6 +97,8 @@ const EMPTY_FORM: FormState = {
   ttsModel: '',
   // Persona : vide = la défaut des Réglages (le comportement d'origine).
   userPersona: '',
+  // Les étiquettes, comme avant (le comportement d'origine).
+  emotionsAfter: false,
   // Overrides : tout est vide = tout est global (le comportement d'origine).
   llmModel: '',
   llmModelMode: '',
@@ -448,6 +453,7 @@ export default function CharactersDialog({
         ttsModel: c.ttsModel ?? '',
         // Persona épinglée : clé absente = la défaut des Réglages, donc formulaire vide.
         userPersona: c.userPersona ?? '',
+        emotionsAfter: c.emotionsAfter === true,
         // Overrides : champ absent = réglage global, donc formulaire vide.
         llmModel: c.llm?.model ?? '',
         llmModelMode: c.llm?.modelMode ?? '',
@@ -643,6 +649,7 @@ export default function CharactersDialog({
           ttsModel: form.ttsModel.trim(),
           // Vide = la persona par défaut des Réglages : pas de clé dans le fichier.
           ...(form.userPersona.trim() ? { userPersona: form.userPersona } : {}),
+          ...(form.emotionsAfter ? { emotionsAfter: true as const } : {}),
           // Vide = tout est global : la clé `llm` n'entre pas dans le fichier.
           ...(Object.keys(llm).length > 0 ? { llm } : {}),
           // Vide = le serveur écrit son prompt par défaut. Ce n'est PAS un repli
@@ -670,6 +677,8 @@ export default function CharactersDialog({
           // '' = dé-épingle (le serveur retire la clé) : la persona par défaut
           // des Réglages s'applique à nouveau.
           userPersona: form.userPersona,
+          // Booléen explicite : `false` éteint l'option (le serveur retire la clé).
+          emotionsAfter: form.emotionsAfter,
           // `null` explicite : le formulaire a tout vidé = retour au global
           // (la clé `llm` doit DISPARAÎTRE — un `undefined` ne ferait que
           // conserver l'ancien objet, cf. storage.updateCharacter).
@@ -1122,6 +1131,18 @@ export default function CharactersDialog({
                 />
               </div>
             </div>
+            {/* Émotions lues après coup : ni étiquettes ni gestes demandés au
+                personnage ; Hanami pose la question à part, une fois la réponse
+                écrite (server/lib/emotionReading.ts). */}
+            <Toggle
+              label={t('emotionsAfterToggle')}
+              sub={t('emotionsAfterSub')}
+              checked={form.emotionsAfter}
+              onChange={(v) => set('emotionsAfter', v)}
+            />
+            {form.emotionsAfter && emotionTagRe().test(form.systemPrompt) && (
+              <p className="hint activity-missing">{t('emotionsAfterPromptHint')}</p>
+            )}
             {/* Compression de contexte (chantier B) : opt-in par personnage.
                 Allumé → prompt + persona partent densifiés (denseEncode, sûrs) ;
                 la mémoire se compresse par le bouton dédié (un appel LLM par

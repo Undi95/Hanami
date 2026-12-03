@@ -308,6 +308,11 @@ const FR = {
   // ── Compression de contexte (chantier B) ─────────────────────────────────
   // Opt-in par personnage : le contexte part COMPRESSÉ au LLM (moins de
   // tokens, rappel et fidélité intacts). L'original n'est JAMAIS modifié.
+  emotionsAfterToggle: 'Émotions lues après coup',
+  emotionsAfterSub:
+    'Hanami ne demande au personnage ni étiquettes d’émotion ni gestes. Une fois sa réponse écrite, il pose à part au modèle chargé « quelle émotion dans ce message ? » — le personnage ne voit jamais cette question. L’expression vient à la fin de la réponse ; si le serveur ne répond pas, un petit lexique décide.',
+  emotionsAfterPromptHint:
+    'Son prompt demande encore des étiquettes d’émotion : retirez cette consigne (par exemple la section « Expressions ») si vous n’en voulez plus.',
   compressToggle: 'Compression de contexte',
   compressToggleSub:
     'Réduit les tokens envoyés au LLM pour ce personnage : prompt et persona densifiés, mémoire compressée (bouton ci-dessous). L’original n’est jamais modifié — désactiver reprend le contexte tel quel.',
@@ -1199,6 +1204,11 @@ const EN: Record<Key, string> = {
   // ── Context compression (workstream B) ───────────────────────────────────
   // Per-character opt-in: the context goes COMPRESSED to the LLM (fewer
   // tokens, recall and fidelity intact). The original is NEVER modified.
+  emotionsAfterToggle: 'Emotions read afterwards',
+  emotionsAfterSub:
+    'Hanami asks the character for no emotion tags and no gestures. Once the reply is written, it asks the loaded model separately “which emotion is in this message?” — the character never sees that question. The expression comes at the end of the reply; if the server does not answer, a small word list decides.',
+  emotionsAfterPromptHint:
+    'Their prompt still asks for emotion tags: remove that instruction (for example the “Expressions” section) if you no longer want it.',
   compressToggle: 'Context compression',
   compressToggleSub:
     'Cuts the tokens sent to this character’s LLM: system prompt and persona are densified, memory is compressed (button below). The original is never modified — turning this off restores the context as-is.',

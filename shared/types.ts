@@ -203,6 +203,11 @@ export interface CharacterMeta {
   // celui-là ». Absente/retirée = la persona par défaut des Réglages s'applique
   // (shared/personas.ts décide de la résolution).
   userPersona?: string
+  // Émotions lues APRÈS COUP (server/lib/emotionReading.ts) : Hanami ne demande
+  // ni étiquettes ni gestes au personnage ; une fois sa réponse écrite, il pose à
+  // part au modèle chargé « quelle émotion ? ». Écrit seulement VRAI (absent =
+  // les étiquettes, comportement d'origine).
+  emotionsAfter?: true
   createdAt: string
 }
 

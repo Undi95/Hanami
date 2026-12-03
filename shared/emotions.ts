@@ -45,6 +45,39 @@ export function firstEmotionTag(text: string): Emotion | null {
   return EMOTION_ALIASES[tag] ?? (tag as Emotion)
 }
 
+// ── Le lexique de repli ────────────────────────────────────────────────────
+// Faute de tag (et de lecture après coup), on devine à partir d'indices
+// grossiers — mieux vaut « neutral » qu'un contresens. Recherche en SOUS-CHAÎNE
+// sur le texte en minuscules : \b ne fonctionne pas autour des accents en JS, et
+// une liste d'emojis évite les pièges de regex (paires de substitution,
+// sélecteurs de variation). Partagé : le client (mode simple) et le serveur
+// (repli de la lecture après coup) devinent de la même façon.
+const SAD_EMOJI = ['😢', '😭', '😞', '😔', '🥺', '💔']
+const SAD_WORDS = ['désol', 'navré', 'triste', 'pleur', 'sorry', 'sad', 'unhappy']
+const SURPRISED_EMOJI = ['😲', '😮', '😯', '😱', '🤯', '😳']
+const SURPRISED_WORDS = ['?!', '!?', 'oh !', 'oh!', 'quoi ?', 'hein ?', 'vraiment ?', 'what?', 'really?', 'wow']
+const HAPPY_EMOJI = ['😊', '😄', '😁', '😃', '🥰', '😍', '❤️', '💕', '💖', '✨', '🎉']
+// « content » est absent volontairement : « mécontent » le contient.
+const HAPPY_WORDS = ['merci', 'génial', 'super', 'heureu', 'ravi', 'adore', 'haha', 'héhé', 'thanks', 'happy', 'glad']
+
+function hasAny(text: string, needles: string[]): boolean {
+  return needles.some((n) => text.includes(n))
+}
+
+/**
+ * Émotion devinée d'un texte DÉJÀ débarrassé de ses balises. Fonction pure :
+ * même texte → même émotion, aucun effet de bord.
+ */
+export function guessEmotion(clean: string): Emotion {
+  const s = clean.toLowerCase()
+  if (!s.trim()) return 'neutral'
+  // Du plus spécifique au plus large : « Désolé ! » n'est pas joyeux, « Quoi ?! » non plus.
+  if (hasAny(s, SAD_EMOJI) || hasAny(s, SAD_WORDS)) return 'sad'
+  if (hasAny(s, SURPRISED_EMOJI) || hasAny(s, SURPRISED_WORDS)) return 'surprised'
+  if (hasAny(s, HAPPY_EMOJI) || hasAny(s, HAPPY_WORDS) || s.includes('!') || s.includes('~')) return 'happy'
+  return 'neutral'
+}
+
 /**
  * Liste des tags telle qu'elle est DEMANDÉE au modèle dans le prompt :
  * « [happy] [sad] [angry] [surprised] [relaxed] [neutral] ».

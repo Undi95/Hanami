@@ -140,7 +140,10 @@ avec un personnage, bien. Pas de macros, pas de 40 menus, pas de magie cachée.
 
 - 🧍 **Avatar VRM 3D** : idle animé (respiration, clignements), expressions pilotées par le modèle
   via des tags `[happy]`… (filtrés de ce que tu lis), lipsync pendant la réponse — dépose tes
-  `.vrm` dans `vrm/`. Glisser pour
+  `.vrm` dans `vrm/`. Ou, par personnage, les **émotions lues après coup** : on ne lui demande ni
+  étiquettes ni gestes ; une fois sa réponse écrite, Hanami demande à part au modèle chargé
+  laquelle des six émotions elle montre (réponse forcée à un mot, le personnage ne voit jamais la
+  question), avec un petit lexique en repli. Glisser pour
   déplacer, molette ou pincement pour zoomer, clic droit pour tourner ; le cadrage est mémorisé par
   personnage **et par mode d'affichage**.
 - 💃 **Animations gestuelles (`.vrma`)** : un idle en boucle, un geste joué une fois quand le

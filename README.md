@@ -133,7 +133,10 @@ character, and doing it well. No macro language, no forty nested menus, no hidde
 
 - 🧍 **3D VRM avatar**: animated idle (breathing, blinking), expressions driven by the model
   through `[happy]`-style tags (filtered out of what you read), lipsync while it speaks — drop
-  your `.vrm` files into `vrm/`.
+  your `.vrm` files into `vrm/`. Or, per character, **emotions read afterwards**: no tag and no
+  gesture is asked of the character; once a reply is written, Hanami asks the loaded model
+  separately which of the six emotions it shows (the answer is forced to one word, the character
+  never sees the question), with a small word list as a fallback.
   Drag to pan, wheel or pinch to zoom, right-click to rotate; the framing is remembered per
   character **and per display mode**.
 - 💃 **Gesture animations (`.vrma`)**: a looping idle, a one-shot gesture when the character

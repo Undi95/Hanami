@@ -98,6 +98,8 @@ charactersRouter.post('/api/characters', (req, res) => {
       // Persona épinglée : chaîne non vide seulement (storage la trimme et borne) ;
       // absente = la persona par défaut des Réglages s'applique.
       userPersona: typeof body.userPersona === 'string' ? body.userPersona : undefined,
+      // Émotions lues après coup : `true` explicite seulement.
+      emotionsAfter: body.emotionsAfter === true,
       // Prompt système dès la création : sans lui, un personnage en accueil
       // « généré » ouvre la conversation AVANT qu'on ait pu lui écrire son
       // caractère — le modèle parle alors sous le prompt par défaut, et le
